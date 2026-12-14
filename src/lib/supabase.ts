@@ -1,71 +1,53 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+if (!url || !anonKey) throw new Error("تنظیمات اتصال به پایگاه داده کامل نیست.");
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error("Supabase configuration is missing");
-}
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-  },
+export const supabase = createClient(url, anonKey, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
 export type AppRole = "customer" | "operator" | "admin";
-
-export interface Profile {
-  id: string;
-  full_name: string | null;
-  phone: string | null;
-  role: AppRole;
-  created_at: string;
-  updated_at: string;
+export interface CustomerProfile {
+  kind: "customer"; id: string; first_name: string; last_name: string; phone: string; photo_path: string | null;
 }
-
-export interface Branch {
-  id: string;
-  name: string;
-  address: string | null;
-  phone: string | null;
-  is_open: boolean;
+export interface StaffProfile {
+  kind: "staff"; id: string; full_name: string; role: "operator" | "admin"; is_active: boolean;
 }
-
-export interface MenuCategory {
-  id: string;
-  name: string;
-  sort_order: number;
+export type AppProfile = CustomerProfile | StaffProfile;
+export interface Plan {
+  id: string; code: "BASIC" | "PREMIUM"; name: string; description: string | null;
+  duration_months: number; daily_quota: number; price_irr: number; is_active: boolean;
 }
-
-export interface MenuItem {
-  id: string;
-  category_id: string | null;
-  name: string;
-  description: string | null;
-  price: number;
-  image_url: string | null;
-  is_available: boolean;
+export interface CoffeeItem {
+  id: string; name: string; description: string | null; is_available: boolean; display_order: number;
 }
-
-export interface Order {
-  id: string;
-  user_id: string;
-  branch_id: string | null;
-  status: "pending" | "preparing" | "ready" | "completed" | "cancelled";
-  total_price: number;
-  note: string | null;
-  created_at: string;
-}
-
-export interface StaffOrder {
-  id: string;
-  user_id: string;
-  full_name: string | null;
-  branch_name: string | null;
-  status: Order["status"];
-  total_price: number;
-  note: string | null;
-  created_at: string;
-}
+export const toEnglishDigits = (value: string) => value
+  .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+  .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+export const normalizePhone = (value: string) => toEnglishDigits(value).replace(/[\s-]/g, "");
+export const customerEmail = (phone: string) => `${normalizePhone(phone)}@customers.coffeeclub.app`;
+export const formatMoney = (value: number | string | null | undefined) =>
+  `${Math.round(Number(value ?? 0)).toLocaleString("fa-IR")} تومان`;
+export const formatDate = (value: string | null | undefined) =>
+  value ? new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date(value)) : "—";
+export const errorMessage = (error: unknown, fallback: string) => {
+  const message = error instanceof Error ? error.message : "";
+  const known: Record<string, string> = {
+    FORBIDDEN: "اجازه انجام این عملیات را ندارید.",
+    INVALID_PHONE: "شماره موبایل معتبر نیست.",
+    PHONE_EXISTS: "این شماره موبایل قبلاً ثبت شده است.",
+    WEAK_PASSWORD: "رمز عبور باید حداقل ۶ کاراکتر باشد.",
+    NAME_REQUIRED: "نام و نام خانوادگی الزامی است.",
+    PHOTO_REQUIRED: "بارگذاری عکس الزامی است.",
+    CUSTOMER_NOT_FOUND: "مشتری پیدا نشد.",
+    NO_ACTIVE_SUBSCRIPTION: "اشتراک فعال وجود ندارد.",
+    ALREADY_REDEEMED_TODAY: "سهمیه امروز قبلاً استفاده شده است.",
+    QR_INVALID_OR_EXPIRED: "کد QR نامعتبر یا منقضی شده است.",
+    COFFEE_NOT_ALLOWED: "این نوشیدنی در پلن مشتری مجاز نیست.",
+    DUPLICATE_ACTIVATION: "پرداخت تکراری شناسایی شد؛ چند لحظه بعد دوباره بررسی کنید.",
+  };
+  const key = Object.keys(known).find(k => message.includes(k));
+  return key ? known[key] : fallback;
+};
