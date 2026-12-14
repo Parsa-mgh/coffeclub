@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useState,type FormEvent} from "react";
-import {Coffee,LogOut,Users,Wallet,CheckCircle2,Search,Plus,RefreshCw,UserPlus} from "lucide-react";
+import {Coffee,LogOut,Users,Wallet,CheckCircle2,Search,RefreshCw} from "lucide-react";
 import {useAuth} from "../context/AuthContext";
 import {supabase,formatMoney,formatDate,errorMessage,normalizePhone} from "../lib/supabase";
 type Customer={id:string;first_name:string;last_name:string;phone:string;created_at:string;plan:string|null;expires_at:string|null};
