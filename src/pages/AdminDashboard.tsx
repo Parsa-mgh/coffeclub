@@ -4,7 +4,8 @@ import {useAuth} from "../context/AuthContext";
 import {supabase,formatMoney,formatDate,errorMessage,normalizePhone} from "../lib/supabase";
 type Customer={id:string;first_name:string;last_name:string;phone:string;created_at:string;plan:string|null;expires_at:string|null};
 type Summary={customers:number;active_subscriptions:number;redeemed_today:number;revenue_today_irr:number;expiring_soon:{first_name:string;last_name:string;phone:string;plan:string;expires_at:string}[]};
-type Plan={id:string;code:string;name:string;price_irr:number;duration_months:number;is_active:boolean};\ntype MenuItem={id:string;name:string;description:string|null;is_available:boolean;display_order:number};\ntype PlanMenu={plan_id:string;coffee_id:string};
+type Plan={id:string;code:string;name:string;price_irr:number;duration_months:number;is_active:boolean};
+type MenuItem={id:string;name:string;description:string|null;is_available:boolean;display_order:number};\ntype PlanMenu={plan_id:string;coffee_id:string};
 export default function AdminDashboard(){
  const {profile,signOut}=useAuth();const [summary,setSummary]=useState<Summary|null>(null),[customers,setCustomers]=useState<Customer[]>([]),[plans,setPlans]=useState<Plan[]>([]),[menuItems,setMenuItems]=useState<MenuItem[]>([]),[planMenu,setPlanMenu]=useState<PlanMenu[]>([]),[newCoffee,setNewCoffee]=useState({name:"",description:""}),[query,setQuery]=useState(""),[selected,setSelected]=useState<Customer|null>(null),[plan,setPlan]=useState("BASIC"),[method,setMethod]=useState<"cash"|"pos">("cash"),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const [newCustomer,setNewCustomer]=useState({phone:"",first:"",last:"",password:""}),[photo,setPhoto]=useState<File|null>(null);
