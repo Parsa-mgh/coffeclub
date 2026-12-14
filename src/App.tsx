@@ -7,11 +7,13 @@ import CustomerDashboard from "./pages/CustomerDashboard";
 import OperatorDashboard from "./pages/OperatorDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import RoleRedirect from "./pages/RoleRedirect";
+import AuthDiagnosticsPage from "./pages/AuthDiagnosticsPage";
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Routes>
     <Route path="/" element={<HomePage />} />
     <Route path="/login" element={<LoginPage />} />
+    <Route path="/diagnostics" element={<AuthDiagnosticsPage />} />
     <Route path="/customer" element={<RequireRole role="customer"><CustomerDashboard /></RequireRole>} />
     <Route path="/operator" element={<RequireRole role="operator"><OperatorDashboard /></RequireRole>} />
     <Route path="/admin" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
