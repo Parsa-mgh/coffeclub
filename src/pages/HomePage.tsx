@@ -1,148 +1,48 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Coffee, Clock, MapPin, Sparkles, LogIn } from "lucide-react";
-import { supabase, type Branch, type MenuItem } from "../lib/supabase";
+import { Coffee, ShieldCheck, Clock3, QrCode, Sparkles, ArrowLeft, Check } from "lucide-react";
+import { supabase, formatMoney } from "../lib/supabase";
 
+interface PublicPlan { code: string; name: string; description: string; duration_months: number; price_toman: number; per_coffee_toman: number; menu: {name:string;description:string|null}[]; }
 export default function HomePage() {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [featured, setFeatured] = useState<MenuItem[]>([]);
-
-  useEffect(() => {
-    document.title = "کافی کلاب";
-    supabase
-      .from("branches")
-      .select("*")
-      .eq("is_open", true)
-      .limit(3)
-      .then(({ data }) => setBranches(data ?? []));
-    supabase
-      .from("menu_items")
-      .select("*")
-      .eq("is_available", true)
-      .limit(4)
-      .then(({ data }) => setFeatured(data ?? []));
-  }, []);
-
-  return (
-    <div className="min-h-screen bg-cream-50 text-brown-800">
-      {/* Header — public only, no management links */}
-      <header className="sticky top-0 z-10 bg-cream-50/90 backdrop-blur border-b border-brown-100">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Coffee className="w-6 h-6 text-brown-600" />
-            <span className="text-lg font-bold">کافی کلاب</span>
-          </div>
-          <Link
-            to="/login"
-            className="flex items-center gap-1.5 rounded-full bg-brown-600 px-4 py-2 text-sm font-semibold text-cream-50 hover:bg-brown-700 active:scale-95 transition"
-          >
-            <LogIn className="w-4 h-4" />
-            ورود
-          </Link>
+  const [plans,setPlans]=useState<PublicPlan[]>([]);
+  const [loading,setLoading]=useState(true);
+  useEffect(()=>{ document.title="کافی کلاب | قهوه‌ی هر روز"; let alive=true;
+    supabase.rpc("public_catalog").then(({data,error})=>{ if(alive&&!error) setPlans((data?.plans??[]) as PublicPlan[]); if(alive) setLoading(false); });
+    return ()=>{alive=false;};
+  },[]);
+  return <div dir="rtl" className="min-h-screen bg-cream-50 text-brown-900">
+    <header className="sticky top-0 z-20 border-b border-brown-100 bg-cream-50/90 backdrop-blur"><div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+      <Link to="/" className="flex items-center gap-2 font-black text-xl"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brown-700 text-cream-50"><Coffee/></span> کافی کلاب</Link>
+      <Link to="/login" className="rounded-full bg-brown-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-brown-800">ورود اعضا</Link>
+    </div></header>
+    <main>
+      <section className="relative overflow-hidden"><div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-[1.1fr_.9fr] md:py-24">
+        <div><span className="inline-flex items-center gap-2 rounded-full bg-brown-100 px-3 py-1.5 text-xs font-bold text-brown-700"><Sparkles size={14}/> تجربه‌ی روزانه‌ی قهوه</span>
+          <h1 className="mt-6 text-4xl font-black leading-[1.35] tracking-tight sm:text-6xl">قهوه‌ی خوب،<br/><span className="text-brown-500">قرار هر روز تو.</span></h1>
+          <p className="mt-5 max-w-xl text-base leading-8 text-brown-500">با عضویت در کافی کلاب، هر روز یک نوشیدنی از منوی پلن خودت دریافت کن. ساده، شفاف و بدون سهمیه‌ی ذخیره‌شونده.</p>
+          <div className="mt-8 flex flex-wrap gap-3"><a href="#plans" className="inline-flex items-center gap-2 rounded-xl bg-brown-700 px-6 py-3.5 font-bold text-white hover:bg-brown-800">مشاهده پلن‌ها <ArrowLeft size={17}/></a><Link to="/login" className="rounded-xl border border-brown-200 bg-white px-6 py-3.5 font-bold text-brown-700">ورود اعضا</Link></div>
+          <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-brown-500"><span className="flex items-center gap-2"><Check size={16}/> روزی یک نوشیدنی</span><span className="flex items-center gap-2"><Check size={16}/> فعال‌سازی حضوری</span><span className="flex items-center gap-2"><Check size={16}/> QR امن و زمان‌دار</span></div>
         </div>
-      </header>
-
-      {/* Hero */}
-      <section className="max-w-5xl mx-auto px-4 pt-12 pb-16 text-center">
-        <h1 className="text-3xl sm:text-5xl font-extrabold leading-[1.2] text-brown-800">
-          قهوه‌ی تازه، هر روز، در <span className="text-brown-500">کافی کلاب</span>
-        </h1>
-        <p className="mt-4 text-brown-500 leading-[1.7] max-w-xl mx-auto">
-          منوی متنوع قهوه و دسر، سفارش آنلاین و باشگاه مشتریان با امتیاز ویژه — همه در یک‌جا.
-        </p>
-        <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Link
-            to="/register"
-            className="w-full sm:w-auto rounded-xl bg-brown-600 px-8 py-3.5 text-sm font-semibold text-cream-50 shadow-md shadow-brown-200 hover:bg-brown-700 active:scale-[0.98] transition"
-          >
-            عضو کافی کلاب شوید
-          </Link>
-          <a
-            href="#menu"
-            className="w-full sm:w-auto rounded-xl border border-brown-200 bg-white px-8 py-3.5 text-sm font-semibold text-brown-700 hover:border-brown-400 active:scale-[0.98] transition"
-          >
-            مشاهده منو
-          </a>
-        </div>
+        <div className="relative mx-auto w-full max-w-md"><div className="absolute -inset-5 rounded-[3rem] bg-brown-100 blur-2xl"/><div className="relative overflow-hidden rounded-[2rem] border border-brown-100 bg-white p-7 shadow-xl">
+          <div className="flex items-center justify-between"><div className="text-sm font-bold text-brown-500">کافی کلاب</div><Coffee className="text-brown-500" size={24}/></div>
+          <div className="my-9 flex justify-center"><div className="grid h-48 w-48 place-items-center rounded-full bg-cream-100"><div className="grid h-36 w-36 place-items-center rounded-full bg-brown-700 text-cream-50 shadow-inner"><Coffee size={68}/></div></div></div>
+          <div className="text-center"><div className="text-2xl font-black">هر روز، یک مکث خوش‌طعم</div><p className="mt-2 text-sm text-brown-400">عضویت هوشمند برای عاشقان قهوه</p></div>
+          <div className="mt-7 grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded-xl bg-cream-50 p-3"><QrCode className="mx-auto mb-1 text-brown-500"/><b>تحویل QR</b></div><div className="rounded-xl bg-cream-50 p-3"><Clock3 className="mx-auto mb-1 text-brown-500"/><b>روزانه</b></div><div className="rounded-xl bg-cream-50 p-3"><ShieldCheck className="mx-auto mb-1 text-brown-500"/><b>امن</b></div></div>
+        </div></div>
+      </div></section>
+      <section id="plans" className="mx-auto max-w-6xl px-4 py-16"><div className="mx-auto mb-10 max-w-2xl text-center"><p className="text-sm font-bold text-brown-500">انتخاب عضویت</p><h2 className="mt-2 text-3xl font-black">پلن مناسب خودت را پیدا کن</h2><p className="mt-3 text-sm leading-7 text-brown-500">هر دو پلن سهمیه‌ی روزانه دارند؛ تفاوت اصلی در تنوع منوی قابل انتخاب است.</p></div>
+        {loading?<div className="py-12 text-center text-brown-400">در حال دریافت پلن‌ها…</div>:plans.length===0?<div className="rounded-2xl border border-brown-100 bg-white p-8 text-center text-brown-500">اطلاعات پلن‌ها موقتاً در دسترس نیست.</div>:<div className="grid gap-5 md:grid-cols-2">{plans.map((p,i)=><article key={p.code} className={`rounded-3xl border bg-white p-7 shadow-sm ${i===1?"border-brown-400 ring-2 ring-brown-100":"border-brown-100"}`}>
+          <div className="flex items-start justify-between"><div><span className="text-xs font-black tracking-widest text-brown-400">{p.code}</span><h3 className="mt-2 text-2xl font-black">{p.name}</h3></div><span className="rounded-full bg-cream-100 px-3 py-1 text-xs font-bold text-brown-600">{p.duration_months} ماه</span></div>
+          <p className="mt-3 min-h-12 text-sm leading-7 text-brown-500">{p.description}</p><div className="mt-5"><strong className="text-3xl font-black">{formatMoney(p.price_toman)}</strong><span className="mr-2 text-xs text-brown-400">برای کل دوره</span></div>
+          <p className="mt-1 text-xs text-brown-400">هزینه‌ی مؤثر هر نوشیدنی در صورت استفاده‌ی ۳۰ روزه: {formatMoney(p.per_coffee_toman)}</p>
+          <div className="my-6 h-px bg-brown-100"/><p className="mb-3 text-sm font-bold">منوی مجاز این پلن</p><ul className="space-y-2">{p.menu.map(m=><li key={m.name} className="flex items-center gap-2 text-sm text-brown-600"><Check size={16} className="text-success-500"/>{m.name}</li>)}</ul>
+          <Link to="/login" className="mt-7 block rounded-xl bg-brown-700 py-3 text-center text-sm font-bold text-white hover:bg-brown-800">عضویت از طریق کافه</Link>
+        </article>)}</div>}
+        <p className="mt-7 text-center text-xs leading-6 text-brown-400">سهمیه‌ی استفاده‌نشده به روز بعد منتقل نمی‌شود. قیمت‌ها از اطلاعات فعال پلن در سامانه دریافت می‌شوند.</p>
       </section>
-
-      {/* Features */}
-      <section className="max-w-5xl mx-auto px-4 pb-16">
-        <div className="grid sm:grid-cols-3 gap-4">
-          {[
-            { icon: Coffee, title: "قهوه تخصصی", desc: "دانه‌های تازه‌برشت، هر هفته" },
-            { icon: Clock, title: "سفارش سریع", desc: "آنلاین سفارش دهید، آماده تحویل بگیرید" },
-            { icon: Sparkles, title: "باشگاه مشتریان", desc: "با هر خرید، امتیاز جمع کنید" },
-          ].map(({ icon: Icon, title, desc }) => (
-            <div
-              key={title}
-              className="bg-white rounded-2xl border border-brown-100 p-6 text-center hover:shadow-md hover:-translate-y-0.5 transition"
-            >
-              <div className="w-12 h-12 mx-auto rounded-xl bg-brown-50 flex items-center justify-center mb-3">
-                <Icon className="w-6 h-6 text-brown-500" />
-              </div>
-              <h3 className="font-bold text-brown-800">{title}</h3>
-              <p className="text-sm text-brown-500 mt-1.5 leading-[1.7]">{desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Menu preview */}
-      {featured.length > 0 && (
-        <section id="menu" className="max-w-5xl mx-auto px-4 pb-16">
-          <h2 className="text-2xl font-bold mb-6">از منوی ما</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {featured.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white rounded-2xl border border-brown-100 overflow-hidden hover:shadow-md transition"
-              >
-                {item.image_url ? (
-                  <img
-                    src={item.image_url}
-                    alt={item.name}
-                    className="h-32 w-full object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="h-32 w-full bg-brown-50 flex items-center justify-center">
-                    <Coffee className="w-8 h-8 text-brown-200" />
-                  </div>
-                )}
-                <div className="p-3">
-                  <h3 className="text-sm font-bold text-brown-800">{item.name}</h3>
-                  <p className="text-sm font-semibold text-brown-500 mt-1">
-                    {item.price.toLocaleString("fa-IR")} تومان
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Branches */}
-      {branches.length > 0 && (
-        <section className="max-w-5xl mx-auto px-4 pb-16">
-          <h2 className="text-2xl font-bold mb-6">شعبه‌های ما</h2>
-          <div className="grid sm:grid-cols-3 gap-4">
-            {branches.map((b) => (
-              <div key={b.id} className="bg-white rounded-2xl border border-brown-100 p-5">
-                <h3 className="font-bold text-brown-800">{b.name}</h3>
-                <p className="flex items-start gap-1.5 text-sm text-brown-500 mt-2 leading-[1.7]">
-                  <MapPin className="w-4 h-4 shrink-0 mt-0.5 text-brown-300" />
-                  {b.address ?? "—"}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <footer className="border-t border-brown-100 py-8 text-center text-sm text-brown-400">
-        کافی کلاب © {new Date().getFullYear()}
-      </footer>
-    </div>
-  );
+      <section className="bg-brown-800 text-cream-50"><div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 px-4 py-10 text-center sm:flex-row sm:text-right"><div><h2 className="text-2xl font-black">عضو کافی کلاب شو</h2><p className="mt-2 text-sm text-cream-200">برای ثبت‌نام و فعال‌سازی اشتراک به کافه مراجعه کن.</p></div><Link to="/login" className="rounded-xl bg-cream-100 px-6 py-3 font-bold text-brown-800">ورود اعضا</Link></div></section>
+    </main>
+    <footer className="py-6 text-center text-xs text-brown-400">کافی کلاب © {new Date().getFullYear()}</footer>
+  </div>;
 }

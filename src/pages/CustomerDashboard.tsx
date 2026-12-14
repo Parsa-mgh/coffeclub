@@ -1,288 +1,31 @@
-import { useEffect, useState } from "react";
-import {
-  Coffee,
-  ClipboardList,
-  Star,
-  LogOut,
-  Loader2,
-  UserRound,
-} from "lucide-react";
-import { supabase, type Order, type MenuItem } from "../lib/supabase";
-import { useAuth } from "../context/AuthContext";
-import { NamePromptModal } from "../components/NamePromptModal";
-
-interface CartLine {
-  item: MenuItem;
-  qty: number;
-}
-
-export default function CustomerDashboard() {
-  const { profile, signOut, updateName } = useAuth();
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [menu, setMenu] = useState<MenuItem[]>([]);
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [points, setPoints] = useState(0);
-  const [placing, setPlacing] = useState(false);
-  const [orderMsg, setOrderMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    document.title = "پنل کاربری | کافی کلاب";
-    supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .then(({ data }) => setOrders(data ?? []));
-    supabase
-      .from("menu_items")
-      .select("*")
-      .eq("is_available", true)
-      .then(({ data }) => setMenu(data ?? []));
-    supabase
-      .from("loyalty_points")
-      .select("points")
-      .maybeSingle()
-      .then(({ data }) => setPoints(data?.points ?? 0));
-  }, []);
-
-  async function placeOrder() {
-    if (cart.length === 0) return;
-    setPlacing(true);
-    setOrderMsg(null);
-    const total = cart.reduce((s, l) => s + l.item.price * l.qty, 0);
-    const { data: order, error } = await supabase
-      .from("orders")
-      .insert({ total_price: total, status: "pending" })
-      .select()
-      .maybeSingle();
-    if (error || !order) {
-      setOrderMsg("ثبت سفارش انجام نشد. دوباره تلاش کنید.");
-      setPlacing(false);
-      return;
-    }
-    const { error: itemsError } = await supabase.from("order_items").insert(
-      cart.map((l) => ({
-        order_id: order.id,
-        menu_item_id: l.item.id,
-        quantity: l.qty,
-        unit_price: l.item.price,
-      }))
-    );
-    setPlacing(false);
-    if (itemsError) {
-      setOrderMsg("ثبت اقساط سفارش انجام نشد.");
-      return;
-    }
-    setCart([]);
-    setOrderMsg("سفارش شما ثبت شد و در حال بررسی است.");
-    const { data } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false });
-    setOrders(data ?? []);
-  }
-
-  if (!profile?.full_name) {
-    return (
-      <NamePromptModal
-        onSave={(name, phone) => updateName(name, phone)}
-        title="نام خود را وارد کنید"
-        description="برای نمایش صحیح پروفایل شما، لطفاً نام واقعی خود را وارد کنید."
-      />
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-cream-50 text-brown-800">
-      <header className="bg-white border-b border-brown-100 sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Coffee className="w-6 h-6 text-brown-600" />
-            <span className="font-bold">پنل کاربری</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 text-sm text-brown-600">
-              <UserRound className="w-4 h-4" />
-              {profile.full_name}
-            </span>
-            <button
-              onClick={() => signOut()}
-              className="flex items-center gap-1.5 rounded-full border border-brown-200 px-3 py-1.5 text-sm text-brown-600 hover:bg-brown-50 active:scale-95 transition"
-            >
-              <LogOut className="w-4 h-4" />
-              خروج
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 py-8 space-y-8">
-        {/* Greeting with the user's own real name */}
-        <section>
-          <h1 className="text-2xl font-extrabold">سلام، {profile.full_name}!</h1>
-          <p className="text-brown-500 text-sm mt-1">به پنل کاربری خود خوش آمدید.</p>
-        </section>
-
-        {/* Stats */}
-        <section className="grid grid-cols-2 gap-4">
-          <div className="bg-white rounded-2xl border border-brown-100 p-5 flex items-center gap-4">
-            <div className="w-11 h-11 rounded-xl bg-brown-50 flex items-center justify-center">
-              <ClipboardList className="w-5 h-5 text-brown-500" />
-            </div>
-            <div>
-              <p className="text-xs text-brown-400">سفارش‌های من</p>
-              <p className="text-xl font-bold">{orders.length.toLocaleString("fa-IR")}</p>
-            </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-brown-100 p-5 flex items-center gap-4">
-            <div className="w-11 h-11 rounded-xl bg-brown-50 flex items-center justify-center">
-              <Star className="w-5 h-5 text-accent-500" />
-            </div>
-            <div>
-              <p className="text-xs text-brown-400">امتیاز باشگاه</p>
-              <p className="text-xl font-bold">{points.toLocaleString("fa-IR")}</p>
-            </div>
-          </div>
-        </section>
-
-        {/* Order ahead */}
-        <section className="bg-white rounded-2xl border border-brown-100 p-6">
-          <h2 className="font-bold text-lg mb-4">سفارش جدید</h2>
-          {menu.length === 0 ? (
-            <p className="text-sm text-brown-400">در حال حاضر آیتمی در منو نیست.</p>
-          ) : (
-            <>
-              <div className="grid sm:grid-cols-2 gap-3">
-                {menu.map((item) => {
-                  const line = cart.find((l) => l.item.id === item.id);
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-brown-100 bg-cream-50 p-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate">{item.name}</p>
-                        <p className="text-xs text-brown-500 mt-0.5">
-                          {item.price.toLocaleString("fa-IR")} تومان
-                        </p>
-                      </div>
-                      {line ? (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            onClick={() =>
-                              setCart((c) =>
-                                c
-                                  .map((l) =>
-                                    l.item.id === item.id
-                                      ? { ...l, qty: l.qty - 1 }
-                                      : l
-                                  )
-                                  .filter((l) => l.qty > 0)
-                              )
-                            }
-                            className="w-7 h-7 rounded-lg border border-brown-200 text-brown-600 hover:bg-brown-100 transition"
-                          >
-                            −
-                          </button>
-                          <span className="text-sm font-bold w-5 text-center">
-                            {line.qty.toLocaleString("fa-IR")}
-                          </span>
-                          <button
-                            onClick={() =>
-                              setCart((c) =>
-                                c.some((l) => l.item.id === item.id)
-                                  ? c.map((l) =>
-                                      l.item.id === item.id ? { ...l, qty: l.qty + 1 } : l
-                                    )
-                                  : [...c, { item, qty: 1 }]
-                              )
-                            }
-                            className="w-7 h-7 rounded-lg bg-brown-600 text-cream-50 hover:bg-brown-700 transition"
-                          >
-                            +
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => setCart((c) => [...c, { item, qty: 1 }])}
-                          className="shrink-0 rounded-lg bg-brown-600 px-3 py-1.5 text-xs font-semibold text-cream-50 hover:bg-brown-700 active:scale-95 transition"
-                        >
-                          افزودن
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {cart.length > 0 && (
-                <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-brown-50 border border-brown-100 p-4">
-                  <p className="text-sm text-brown-700">
-                    جمع سفارش:{" "}
-                    <span className="font-bold">
-                      {cart
-                        .reduce((s, l) => s + l.item.price * l.qty, 0)
-                        .toLocaleString("fa-IR")}{" "}
-                      تومان
-                    </span>
-                  </p>
-                  <button
-                    onClick={placeOrder}
-                    disabled={placing}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-brown-600 px-6 py-2.5 text-sm font-semibold text-cream-50 hover:bg-brown-700 active:scale-95 transition disabled:opacity-60"
-                  >
-                    {placing && <Loader2 className="w-4 h-4 animate-spin" />}
-                    ثبت سفارش
-                  </button>
-                </div>
-              )}
-              {orderMsg && <p className="mt-3 text-sm text-success-500">{orderMsg}</p>}
-            </>
-          )}
-        </section>
-
-        {/* Order history */}
-        <section className="bg-white rounded-2xl border border-brown-100 p-6">
-          <h2 className="font-bold text-lg mb-4">تاریخچه سفارش‌ها</h2>
-          {orders.length === 0 ? (
-            <p className="text-sm text-brown-400">هنوز سفارشی ثبت نکرده‌اید.</p>
-          ) : (
-            <ul className="divide-y divide-brown-50">
-              {orders.map((o) => (
-                <li key={o.id} className="py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold">
-                      {o.total_price.toLocaleString("fa-IR")} تومان
-                    </p>
-                    <p className="text-xs text-brown-400 mt-0.5" dir="ltr">
-                      {new Date(o.created_at).toLocaleDateString("fa-IR")}
-                    </p>
-                  </div>
-                  <span
-                    className={
-                      "rounded-full px-3 py-1 text-xs font-semibold " +
-                      (o.status === "completed"
-                        ? "bg-success-500/10 text-success-500"
-                        : o.status === "cancelled"
-                        ? "bg-error-500/10 text-error-500"
-                        : "bg-warning-500/10 text-warning-500")
-                    }
-                  >
-                    {o.status === "pending"
-                      ? "در انتظار"
-                      : o.status === "preparing"
-                      ? "در حال آماده‌سازی"
-                      : o.status === "ready"
-                      ? "آماده تحویل"
-                      : o.status === "completed"
-                      ? "تحویل شد"
-                      : "لغو شد"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </main>
-    </div>
-  );
+import {useCallback,useEffect,useState} from "react";
+import {Coffee,LogOut,RefreshCw,QrCode,History,Clock3,CheckCircle2,Copy} from "lucide-react";
+import {QRCodeSVG} from "qrcode.react";
+import {useAuth} from "../context/AuthContext";
+import {supabase,formatDate,formatMoney} from "../lib/supabase";
+import {errorMessage} from "../lib/supabase";
+type Overview={customer:{first_name:string;last_name:string;phone:string};active:null|{plan:string;code:string;starts_at:string;expires_at:string;days_left:number;coffees_redeemed:number;allowed_menu:{name:string;description:string|null}[]};next:null|{plan:string;starts_at:string;expires_at:string};today_redeemed:boolean;streak_days:number;notice:string|null};
+type History={redemptions:{date:string;coffee:string}[];subscriptions:{plan:string;starts_at:string;expires_at:string;price_toman:number;state:string}[]};
+export default function CustomerDashboard(){
+ const {profile,signOut}=useAuth();const [overview,setOverview]=useState<Overview|null>(null),[history,setHistory]=useState<History|null>(null),[qr,setQr]=useState<{token:string;expires_at:string;expires_in_seconds:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const load=useCallback(async()=>{setError("");const [a,b]=await Promise.all([supabase.rpc("my_overview"),supabase.rpc("my_history")]);if(a.error||b.error){setError("اطلاعات حساب دریافت نشد.");return;}setOverview(a.data as Overview);setHistory(b.data as History);},[]);
+ useEffect(()=>{document.title="حساب من | کافی کلاب";void load();},[load]);
+ async function createQr(){setBusy(true);setError("");const {data,error}=await supabase.rpc("generate_qr");if(error)setError(errorMessage(error,"ساخت کد دریافت قهوه انجام نشد."));else setQr(data);setBusy(false);}
+ async function copy(){if(qr?.token)try{await navigator.clipboard.writeText(qr.token);}catch{setError("کپی خودکار ممکن نیست؛ کد را دستی انتخاب کنید.");}}
+ const name=profile?.kind==="customer"?profile.first_name:"دوست قهوه";
+ return <main dir="rtl" className="min-h-screen bg-cream-50 text-brown-900">
+  <header className="sticky top-0 z-10 border-b border-brown-100 bg-white/90 backdrop-blur"><div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4"><div className="flex items-center gap-2 font-black"><Coffee className="text-brown-600"/> کافی کلاب</div><button onClick={()=>void signOut()} className="flex items-center gap-2 rounded-full border border-brown-200 px-3 py-2 text-sm"><LogOut size={16}/> خروج</button></div></header>
+  <div className="mx-auto max-w-5xl space-y-6 px-4 py-8"><section><p className="text-sm text-brown-500">حساب کاربری</p><h1 className="mt-1 text-3xl font-black">سلام {name} جان ☕</h1><p className="mt-2 text-sm text-brown-500">وضعیت عضویت و سهمیه‌ی روزانه‌ات اینجاست.</p></section>
+   {error&&<p role="alert" className="rounded-xl bg-error-500/10 p-3 text-sm text-error-500">{error}</p>}
+   <section className="rounded-3xl bg-brown-800 p-6 text-cream-50 shadow-lg"><div className="flex items-center justify-between"><div><p className="text-sm text-cream-200">وضعیت اشتراک</p><h2 className="mt-2 text-2xl font-black">{overview?.active?.plan??"اشتراک فعال ندارید"}</h2></div><Coffee size={34} className="text-cream-200"/></div>
+    {overview?.active?<><div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs text-cream-200">روز باقی‌مانده</p><p className="mt-1 text-2xl font-black">{overview.active.days_left.toLocaleString("fa-IR")}</p></div><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs text-cream-200">مصرف این دوره</p><p className="mt-1 text-2xl font-black">{overview.active.coffees_redeemed.toLocaleString("fa-IR")}</p></div></div><p className="mt-4 text-xs text-cream-200">اعتبار تا {formatDate(overview.active.expires_at)}</p></>:<p className="mt-3 text-sm text-cream-200">برای خرید یا تمدید اشتراک به کافه مراجعه کن.</p>}
+   </section>
+   <section className="grid gap-4 sm:grid-cols-2"><div className="rounded-2xl border border-brown-100 bg-white p-5"><div className="flex items-center gap-2 text-sm font-bold"><CheckCircle2 size={18} className="text-success-500"/> سهمیه امروز</div><p className="mt-3 text-2xl font-black">{overview?.today_redeemed?"استفاده شده":"قابل استفاده"}</p><p className="mt-1 text-xs text-brown-400">روزی یک نوشیدنی؛ سهمیه‌ی استفاده‌نشده منتقل نمی‌شود.</p></div><div className="rounded-2xl border border-brown-100 bg-white p-5"><div className="flex items-center gap-2 text-sm font-bold"><Clock3 size={18}/> روزهای متوالی</div><p className="mt-3 text-2xl font-black">{(overview?.streak_days??0).toLocaleString("fa-IR")}</p><p className="mt-1 text-xs text-brown-400">روز استفاده‌ی پیاپی از باشگاه</p></div></section>
+   {overview?.active&&<section className="rounded-3xl border border-brown-100 bg-white p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">دریافت قهوه‌ی امروز</h2><p className="mt-1 text-sm text-brown-500">کد یک‌بارمصرف فقط دو دقیقه اعتبار دارد.</p></div><button onClick={()=>void createQr()} disabled={busy||overview.today_redeemed} className="flex items-center gap-2 rounded-xl bg-brown-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?"در حال ساخت…":<><QrCode size={18}/> دریافت کد</>}</button></div>
+    {qr&&<div className="mt-5 rounded-2xl bg-cream-50 p-5 text-center"><p className="text-xs text-brown-500">این کد را اپراتور اسکن می‌کند</p><div className="mx-auto my-4 inline-block rounded-2xl bg-white p-3 shadow-sm"><QRCodeSVG value={qr.token} size={220} level="M" marginSize={4}/></div><code dir="ltr" className="my-2 block break-all text-xs text-brown-500">{qr.token}</code><button onClick={()=>void copy()} className="mx-auto flex items-center gap-2 rounded-lg border border-brown-200 px-3 py-2 text-sm"><Copy size={15}/> کپی کد</button><p className="mt-3 text-xs text-brown-400">انقضا: {formatDate(qr.expires_at)}</p></div>}
+   </section>}
+   <section className="rounded-3xl border border-brown-100 bg-white p-6"><h2 className="mb-4 flex items-center gap-2 text-lg font-black"><Coffee size={19}/> منوی مجاز اشتراک</h2>{overview?.active?.allowed_menu?.length?<div className="grid gap-3 sm:grid-cols-2">{overview.active.allowed_menu.map(x=><div key={x.name} className="rounded-xl bg-cream-50 p-4"><p className="font-bold">{x.name}</p>{x.description&&<p className="mt-1 text-xs text-brown-500">{x.description}</p>}</div>)}</div>:<p className="text-sm text-brown-400">منوی فعالی برای نمایش وجود ندارد.</p>}</section>
+   <section className="rounded-3xl border border-brown-100 bg-white p-6"><div className="mb-4 flex items-center justify-between"><h2 className="flex items-center gap-2 text-lg font-black"><History size={19}/> سوابق</h2><button onClick={()=>void load()} className="rounded-lg border border-brown-200 p-2" aria-label="تازه‌سازی"><RefreshCw size={16}/></button></div><h3 className="mb-2 text-sm font-bold">مصرف‌های اخیر</h3>{history?.redemptions?.length?history.redemptions.slice(0,8).map((x,i)=><div key={i} className="flex justify-between border-b border-brown-50 py-2 text-sm"><span>{x.coffee}</span><span className="text-brown-400">{x.date}</span></div>):<p className="text-sm text-brown-400">هنوز مصرفی ثبت نشده.</p>}<h3 className="mb-2 mt-5 text-sm font-bold">اشتراک‌های قبلی</h3>{history?.subscriptions?.length?history.subscriptions.map((x,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-b border-brown-50 py-2 text-sm"><span>{x.plan} · {x.state==="active"?"فعال":x.state==="expired"?"منقضی":x.state==="cancelled"?"لغوشده":"زمان‌بندی‌شده"}</span><span className="text-brown-400">{formatDate(x.starts_at)} · {formatMoney(x.price_toman)}</span></div>):<p className="text-sm text-brown-400">سابقه‌ی اشتراکی وجود ندارد.</p>}</section>
+  </div>
+ </main>;
 }

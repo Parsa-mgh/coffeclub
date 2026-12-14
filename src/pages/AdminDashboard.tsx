@@ -1,370 +1,60 @@
-import { useEffect, useState, useCallback, type FormEvent } from "react";
-import {
-  Coffee,
-  LogOut,
-  Loader2,
-  Plus,
-  Users,
-  ClipboardList,
-  Store,
-  UserPlus,
-  Trash2,
-} from "lucide-react";
-import { supabase, type Profile, type MenuItem, type StaffOrder, type Branch } from "../lib/supabase";
-import { useAuth } from "../context/AuthContext";
-
-type StaffRow = Pick<Profile, "id" | "full_name" | "role">;
-
-export default function AdminDashboard() {
-  const { profile, signOut } = useAuth();
-  const [orders, setOrders] = useState<StaffOrder[]>([]);
-  const [customers, setCustomers] = useState<StaffRow[]>([]);
-  const [staff, setStaff] = useState<StaffRow[]>([]);
-  const [menu, setMenu] = useState<MenuItem[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [newItem, setNewItem] = useState({ name: "", price: "", description: "" });
-  const [newBranch, setNewBranch] = useState({ name: "", address: "" });
-  const [staffEmail, setStaffEmail] = useState("");
-  const [staffRole, setStaffRole] = useState<"operator" | "admin">("operator");
-  const [staffMsg, setStaffMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const load = useCallback(async () => {
-    setError(null);
-    const [ordersRes, profilesRes, menuRes, branchRes] = await Promise.all([
-      supabase.rpc("staff_list_orders"),
-      supabase.from("profiles").select("id, full_name, role").order("created_at", { ascending: false }),
-      supabase.from("menu_items").select("*").order("created_at", { ascending: false }),
-      supabase.from("branches").select("*").order("created_at", { ascending: false }),
-    ]);
-    if (ordersRes.error || profilesRes.error || menuRes.error || branchRes.error) {
-      setError("دریافت داده‌ها ممکن نشد.");
-    }
-    const rows = profilesRes.data ?? [];
-    setOrders(ordersRes.data ?? []);
-    setCustomers(rows.filter((r) => r.role === "customer"));
-    setStaff(rows.filter((r) => r.role !== "customer"));
-    setMenu(menuRes.data ?? []);
-    setBranches(branchRes.data ?? []);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    document.title = "پنل مدیریت | کافی کلاب";
-    load();
-  }, [load]);
-
-  async function addMenuItem(e: FormEvent) {
-    e.preventDefault();
-    const price = parseInt(newItem.price, 10);
-    if (!newItem.name.trim() || !Number.isFinite(price) || price <= 0) return;
-    // Ensure a general category exists
-    let categoryId: string | undefined;
-    const existing = await supabase.from("menu_categories").select("id").limit(1).maybeSingle();
-    if (existing.data) categoryId = existing.data.id;
-    else {
-      const created = await supabase
-        .from("menu_categories")
-        .insert({ name: "نوشیدنی", sort_order: 0 })
-        .select("id")
-        .maybeSingle();
-      categoryId = created.data?.id;
-    }
-    const { error } = await supabase.from("menu_items").insert({
-      name: newItem.name.trim(),
-      price,
-      description: newItem.description.trim() || null,
-      category_id: categoryId ?? null,
-    });
-    if (error) setError("افزودن آیتم منو انجام نشد.");
-    setNewItem({ name: "", price: "", description: "" });
-    load();
-  }
-
-  async function removeMenuItem(id: string) {
-    await supabase.from("menu_items").delete().eq("id", id);
-    load();
-  }
-
-  async function addBranch(e: FormEvent) {
-    e.preventDefault();
-    if (!newBranch.name.trim()) return;
-    const { error } = await supabase
-      .from("branches")
-      .insert({ name: newBranch.name.trim(), address: newBranch.address.trim() || null });
-    if (error) setError("افزودن شعبه انجام نشد.");
-    setNewBranch({ name: "", address: "" });
-    load();
-  }
-
-  async function toggleBranchOpen(b: Branch) {
-    const { error } = await supabase.rpc("admin_update_branch_open", {
-      p_branch_id: b.id,
-      p_is_open: !b.is_open,
-    });
-    if (error) setError("تغییر وضعیت شعبه انجام نشد.");
-    load();
-  }
-
-  async function grantStaffRole(e: FormEvent) {
-    e.preventDefault();
-    setStaffMsg(null);
-    const email = staffEmail.trim();
-    if (!email) return;
-    const { error } = await supabase.rpc("admin_set_role_by_email", {
-      p_email: email,
-      p_role: staffRole,
-    });
-    if (error) {
-      setStaffMsg({
-        ok: false,
-        text: error.message.includes("user not found")
-          ? "کاربری با این ایمیل پیدا نشد."
-          : "اعمال نقش انجام نشد.",
-      });
-      return;
-    }
-    setStaffMsg({ ok: true, text: "نقش کاربر با موفقیت تغییر کرد." });
-    setStaffEmail("");
-    load();
-  }
-
-  async function revokeStaffRole(userId: string) {
-    setStaffMsg(null);
-    const target = staff.find((s) => s.id === userId);
-    if (!target) return;
-    const { data: emailData } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("id", userId)
-      .maybeSingle();
-    if (!emailData) return;
-    // Look up the email from auth via the admin RPC requires email; we store
-    // emails only in auth. The revoke RPC accepts the profile id instead.
-    const { error } = await supabase.rpc("admin_revoke_staff_role", { p_user_id: userId });
-    if (error) {
-      setStaffMsg({ ok: false, text: "لغو نقش انجام نشد." });
-      return;
-    }
-    setStaffMsg({ ok: true, text: "نقش کاربر لغو شد." });
-    void target;
-    load();
-  }
-
-  return (
-    <div className="min-h-screen bg-cream-50 text-brown-800">
-      <header className="bg-brown-800 text-cream-50 sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Coffee className="w-6 h-6 text-cream-50" />
-            <span className="font-bold">پنل مدیریت</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-cream-200">{profile?.full_name ?? ""}</span>
-            <button
-              onClick={() => signOut()}
-              className="flex items-center gap-1.5 rounded-full border border-cream-200/30 px-3 py-1.5 text-sm hover:bg-brown-700 active:scale-95 transition"
-            >
-              <LogOut className="w-4 h-4" />
-              خروج
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 py-8 space-y-8">
-        <h1 className="text-2xl font-extrabold">داشبورد مدیریت</h1>
-
-        {error && (
-          <p className="text-sm text-error-500 bg-error-500/10 rounded-lg px-3 py-2">{error}</p>
-        )}
-
-        {/* Stats */}
-        <section className="grid grid-cols-3 gap-4">
-          {[
-            { icon: Users, label: "مشتریان", value: customers.length },
-            { icon: ClipboardList, label: "سفارش‌ها", value: orders.length },
-            { icon: Store, label: "شعبه‌ها", value: branches.length },
-          ].map(({ icon: Icon, label, value }) => (
-            <div key={label} className="bg-white rounded-2xl border border-brown-100 p-5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brown-50 flex items-center justify-center">
-                <Icon className="w-5 h-5 text-brown-500" />
-              </div>
-              <div>
-                <p className="text-xs text-brown-400">{label}</p>
-                <p className="text-xl font-bold">{value.toLocaleString("fa-IR")}</p>
-              </div>
-            </div>
-          ))}
-        </section>
-
-        {/* Orders */}
-        <section className="bg-white rounded-2xl border border-brown-100 p-6">
-          <h2 className="font-bold text-lg mb-4">سفارش‌های اخیر</h2>
-          {loading ? (
-            <Loader2 className="w-6 h-6 animate-spin text-brown-300" />
-          ) : orders.length === 0 ? (
-            <p className="text-sm text-brown-400">سفارشی ثبت نشده است.</p>
-          ) : (
-            <ul className="divide-y divide-brown-50">
-              {orders.slice(0, 8).map((o) => (
-                <li key={o.id} className="py-3 flex items-center justify-between gap-3">
-                  <p className="text-sm">
-                    <span className="font-semibold">{o.full_name ?? "نام وارد نشده"}</span>
-                    <span className="text-brown-400"> — {o.total_price.toLocaleString("fa-IR")} تومان</span>
-                  </p>
-                  <span className="rounded-full px-3 py-1 text-xs font-semibold bg-brown-50 text-brown-600">
-                    {o.status === "pending"
-                      ? "در انتظار"
-                      : o.status === "preparing"
-                      ? "آماده‌سازی"
-                      : o.status === "ready"
-                      ? "آماده تحویل"
-                      : o.status === "completed"
-                      ? "تحویل شد"
-                      : "لغو شد"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {/* Menu management */}
-        <section className="bg-white rounded-2xl border border-brown-100 p-6">
-          <h2 className="font-bold text-lg mb-4">مدیریت منو</h2>
-          <form onSubmit={addMenuItem} className="grid sm:grid-cols-4 gap-3 mb-5">
-            <input
-              type="text"
-              required
-              value={newItem.name}
-              onChange={(e) => setNewItem((v) => ({ ...v, name: e.target.value }))}
-              placeholder="نام آیتم"
-              className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brown-300 transition"
-            />
-            <input
-              type="number"
-              dir="ltr"
-              required
-              min={1}
-              value={newItem.price}
-              onChange={(e) => setNewItem((v) => ({ ...v, price: e.target.value }))}
-              placeholder="قیمت (تومان)"
-              className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2.5 text-sm text-left focus:outline-none focus:ring-2 focus:ring-brown-300 transition"
-            />
-            <input
-              type="text"
-              value={newItem.description}
-              onChange={(e) => setNewItem((v) => ({ ...v, description: e.target.value }))}
-              placeholder="توضیح (اختیاری)"
-              className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brown-300 transition"
-            />
-            <button
-              type="submit"
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-brown-600 px-4 py-2.5 text-sm font-semibold text-cream-50 hover:bg-brown-700 active:scale-95 transition"
-            >
-              <Plus className="w-4 h-4" />
-              افزودن
-            </button>
-          </form>
-          <ul className="divide-y divide-brown-50">
-            {menu.map((m) => (
-              <li key={m.id} className="py-2.5 flex items-center justify-between gap-3">
-                <p className="text-sm">
-                  <span className="font-semibold">{m.name}</span>
-                  <span className="text-brown-400"> — {m.price.toLocaleString("fa-IR")} تومان</span>
-                </p>
-                <button
-                  onClick={() => removeMenuItem(m.id)}
-                  className="flex items-center gap-1 rounded-lg border border-error-500/30 px-2.5 py-1.5 text-xs text-error-500 hover:bg-error-500/10 active:scale-95 transition"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  حذف
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* Branch management */}
-        <section className="bg-white rounded-2xl border border-brown-100 p-6">
-          <h2 className="font-bold text-lg mb-4">مدیریت شعبه‌ها</h2>
-          <form onSubmit={addBranch} className="flex flex-col sm:flex-row gap-3 mb-5">
-            <input
-              type="text"
-              required
-              value={newBranch.name}
-              onChange={(e) => setNewBranch((v) => ({ ...v, name: e.target.value }))}
-              placeholder="نام شعبه"
-              className="flex-1 rounded-xl border border-brown-200 bg-cream-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brown-300 transition"
-            />
-            <input
-              type="text"
-              value={newBranch.address}
-              onChange={(e) => setNewBranch((v) => ({ ...v, address: e.target.value }))}
-              placeholder="آدرس"
-              className="flex-1 rounded-xl border border-brown-200 bg-cream-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brown-300 transition"
-            />
-            <button
-              type="submit"
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-brown-600 px-4 py-2.5 text-sm font-semibold text-cream-50 hover:bg-brown-700 active:scale-95 transition"
-            >
-              <Plus className="w-4 h-4" />
-              افزودن
-            </button>
-          </form>
-          <ul className="divide-y divide-brown-50">
-            {branches.map((b) => (
-              <li key={b.id} className="py-2.5 flex items-center justify-between gap-3">
-                <p className="text-sm">
-                  <span className="font-semibold">{b.name}</span>
-                  {b.address && <span className="text-brown-400"> — {b.address}</span>}
-                </p>
-                <button
-                  onClick={() => toggleBranchOpen(b)}
-                  className={
-                    "rounded-full px-3 py-1 text-xs font-semibold transition " +
-                    (b.is_open
-                      ? "bg-success-500/10 text-success-500"
-                      : "bg-error-500/10 text-error-500")
-                  }
-                >
-                  {b.is_open ? "باز" : "بسته"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* Staff list (read-only view; role changes are done in the Supabase dashboard by the owner) */}
-        <section className="bg-white rounded-2xl border border-brown-100 p-6">
-          <h2 className="font-bold text-lg mb-4">کارکنان</h2>
-          {staff.length === 0 ? (
-            <p className="text-sm text-brown-400">کارکنی ثبت نشده است.</p>
-          ) : (
-            <ul className="divide-y divide-brown-50">
-              {staff.map((s) => (
-                <li key={s.id} className="py-2.5 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold">{s.full_name ?? "نام وارد نشده"}</p>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-brown-50 px-3 py-1 text-xs font-semibold text-brown-600">
-                      {s.role === "admin" ? "مدیر" : "اپراتور"}
-                    </span>
-                    <button
-                      onClick={() => revokeStaffRole(s.id)}
-                      className="flex items-center gap-1 rounded-lg border border-error-500/30 px-2.5 py-1.5 text-xs text-error-500 hover:bg-error-500/10 active:scale-95 transition"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      لغو نقش
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </main>
-    </div>
-  );
+import {useCallback,useEffect,useState,type FormEvent} from "react";
+import {Coffee,LogOut,Users,Wallet,CheckCircle2,Search,RefreshCw} from "lucide-react";
+import {useAuth} from "../context/AuthContext";
+import {supabase,formatMoney,formatDate,errorMessage,normalizePhone} from "../lib/supabase";
+type Customer={id:string;first_name:string;last_name:string;phone:string;created_at:string;plan:string|null;expires_at:string|null};
+type Summary={customers:number;active_subscriptions:number;redeemed_today:number;revenue_today_irr:number;expiring_soon:{first_name:string;last_name:string;phone:string;plan:string;expires_at:string}[]};
+type Plan={id:string;code:string;name:string;price_irr:number;duration_months:number;is_active:boolean};
+type MenuItem={id:string;name:string;description:string|null;is_available:boolean;display_order:number};
+type PlanMenu={plan_id:string;coffee_id:string};
+export default function AdminDashboard(){
+ const {profile,signOut}=useAuth();const [summary,setSummary]=useState<Summary|null>(null),[customers,setCustomers]=useState<Customer[]>([]),[plans,setPlans]=useState<Plan[]>([]),[menuItems,setMenuItems]=useState<MenuItem[]>([]),[planMenu,setPlanMenu]=useState<PlanMenu[]>([]),[newCoffee,setNewCoffee]=useState({name:"",description:""}),[query,setQuery]=useState(""),[selected,setSelected]=useState<Customer|null>(null),[plan,setPlan]=useState("BASIC"),[method,setMethod]=useState<"cash"|"pos">("cash"),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
+ const [newCustomer,setNewCustomer]=useState({phone:"",first:"",last:"",password:""}),[photo,setPhoto]=useState<File|null>(null);
+ const [staff,setStaff]=useState({email:"",name:"",password:"",role:"operator" as "operator"|"admin"});
+ const load=useCallback(async()=>{setError("");const [s,c,p,m,pm]=await Promise.all([supabase.rpc("admin_summary"),supabase.rpc("admin_customers",{p_q:query.trim()}),supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").eq("is_active",true).order("price_irr"),supabase.from("coffee_menu").select("id,name,description,is_available,display_order").order("display_order"),supabase.from("plan_menu_items").select("plan_id,coffee_id")]);if(s.error||c.error||p.error||m.error||pm.error){setError("بخشی از اطلاعات پنل دریافت نشد.");return;}setSummary(s.data as Summary);setCustomers((c.data??[]) as Customer[]);setPlans((p.data??[]) as Plan[]);setMenuItems((m.data??[]) as MenuItem[]);setPlanMenu((pm.data??[]) as PlanMenu[]);},[query]);
+ useEffect(()=>{document.title="مدیریت | کافی کلاب";void load();},[load]);
+ async function activate(e:FormEvent){e.preventDefault();if(!selected)return;setBusy(true);setError("");setMessage("");const {error}=await supabase.rpc("activate_subscription",{p_customer_id:selected.id,p_plan_code:plan,p_method:method,p_note:note.trim()||null});if(error)setError(errorMessage(error,"فعال‌سازی اشتراک انجام نشد."));else{setMessage("پرداخت و اشتراک با موفقیت ثبت شد.");setSelected(null);setNote("");await load();}setBusy(false);}
+ async function createCustomer(e:FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");try{if(!photo)throw new Error("PHOTO_REQUIRED");if(photo.size>1024*1024)throw new Error("حجم عکس باید کمتر از یک مگابایت باشد.");if(!["image/jpeg","image/png","image/webp"].includes(photo.type))throw new Error("فرمت عکس باید JPG، PNG یا WebP باشد.");
+ const phone=normalizePhone(newCustomer.phone),path=`${phone}/${crypto.randomUUID()}.${photo.type==="image/png"?"png":photo.type==="image/webp"?"webp":"jpg"}`;
+ const {error:uploadError}=await supabase.storage.from("customer-photos").upload(path,photo,{contentType:photo.type,upsert:false});if(uploadError)throw uploadError;
+ const {error:rpcError}=await supabase.rpc("create_customer",{p_phone:phone,p_first_name:newCustomer.first.trim(),p_last_name:newCustomer.last.trim(),p_password:newCustomer.password,p_photo_path:path});if(rpcError){await supabase.storage.from("customer-photos").remove([path]);throw rpcError;}
+ setMessage("مشتری با موفقیت ثبت شد. حالا می‌توانی اشتراکش را فعال کنی.");setNewCustomer({phone:"",first:"",last:"",password:""});setPhoto(null);await load();
+ }catch(e){setError(errorMessage(e,"ثبت مشتری انجام نشد."));}finally{setBusy(false);}}
+ async function addCoffee(e:FormEvent){e.preventDefault();const name=newCoffee.name.trim();if(!name)return;setBusy(true);setError("");const {error}=await supabase.from("coffee_menu").insert({name,description:newCoffee.description.trim()||null,display_order:menuItems.length});if(error)setError(errorMessage(error,"افزودن نوشیدنی انجام نشد."));else{setNewCoffee({name:"",description:""});setMessage("نوشیدنی به منو اضافه شد.");await load();}setBusy(false);}
+ async function toggleCoffee(item:MenuItem){setBusy(true);const {error}=await supabase.from("coffee_menu").update({is_available:!item.is_available}).eq("id",item.id);if(error)setError(errorMessage(error,"تغییر وضعیت نوشیدنی انجام نشد."));else await load();setBusy(false);}
+ async function togglePlanCoffee(planId:string,coffeeId:string){setBusy(true);setError("");const exists=planMenu.some(x=>x.plan_id===planId&&x.coffee_id===coffeeId);const result=exists?await supabase.from("plan_menu_items").delete().eq("plan_id",planId).eq("coffee_id",coffeeId):await supabase.from("plan_menu_items").insert({plan_id:planId,coffee_id:coffeeId});if(result.error)setError(errorMessage(result.error,"تغییر منوی مجاز پلن انجام نشد."));else await load();setBusy(false);}
+ async function createStaff(e:FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");const {error}=await supabase.rpc("create_staff",{p_email:staff.email.trim().toLowerCase(),p_password:staff.password,p_full_name:staff.name.trim(),p_role:staff.role});if(error)setError(errorMessage(error,"ساخت حساب کارمند انجام نشد."));else{setMessage("حساب کارمند ایجاد شد.");setStaff({email:"",name:"",password:"",role:"operator"});}setBusy(false);}
+ return <main dir="rtl" className="min-h-screen bg-cream-50"><header className="sticky top-0 z-10 border-b border-brown-100 bg-brown-800 text-white"><div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"><div className="flex items-center gap-2 font-black"><Coffee/> مدیریت کافی کلاب</div><div className="flex items-center gap-3"><span className="hidden text-sm text-cream-200 sm:block">{profile?.kind==="staff"?profile.full_name:"مدیر"}</span><button onClick={()=>void signOut()} className="flex items-center gap-2 rounded-full border border-white/30 px-3 py-2 text-sm"><LogOut size={16}/> خروج</button></div></div></header>
+ <div className="mx-auto max-w-6xl space-y-6 px-4 py-8"><div className="flex items-center justify-between"><div><p className="text-sm text-brown-500">نمای کلی کسب‌وکار</p><h1 className="mt-1 text-3xl font-black">داشبورد مدیریت</h1></div><button onClick={()=>void load()} className="rounded-xl border border-brown-200 bg-white p-3" aria-label="تازه‌سازی"><RefreshCw size={18}/></button></div>
+ {error&&<p role="alert" className="rounded-xl bg-error-500/10 p-3 text-sm text-error-500">{error}</p>}{message&&<p role="status" className="rounded-xl bg-success-500/10 p-3 text-sm text-success-500">{message}</p>}
+ <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[{label:"کل مشتریان",value:summary?.customers??"—",icon:Users},{label:"اشتراک فعال",value:summary?.active_subscriptions??"—",icon:CheckCircle2},{label:"تحویل امروز",value:summary?.redeemed_today??"—",icon:Coffee},{label:"فروش امروز",value:summary?formatMoney(summary.revenue_today_irr/10):"—",icon:Wallet}].map(x=><div key={x.label} className="rounded-2xl border border-brown-100 bg-white p-4"><x.icon className="mb-3 text-brown-500"/><p className="text-xs text-brown-400">{x.label}</p><p className="mt-1 text-xl font-black">{typeof x.value==="number"?x.value.toLocaleString("fa-IR"):x.value}</p></div>)}</section>
+ <section className="grid gap-5 lg:grid-cols-2"><div className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-4 text-lg font-black">ثبت مشتری جدید</h2><form onSubmit={createCustomer} className="grid gap-3 sm:grid-cols-2">
+ <label className="text-sm font-semibold">موبایل<input required value={newCustomer.phone} onChange={e=>setNewCustomer({...newCustomer,phone:e.target.value})} dir="ltr" inputMode="tel" className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+ <label className="text-sm font-semibold">نام<input required value={newCustomer.first} onChange={e=>setNewCustomer({...newCustomer,first:e.target.value})} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+ <label className="text-sm font-semibold">نام خانوادگی<input required value={newCustomer.last} onChange={e=>setNewCustomer({...newCustomer,last:e.target.value})} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+ <label className="text-sm font-semibold">رمز اولیه<input required minLength={6} type="password" value={newCustomer.password} onChange={e=>setNewCustomer({...newCustomer,password:e.target.value})} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+ <label className="text-sm font-semibold sm:col-span-2">عکس مشتری (JPG/PNG/WebP، حداکثر ۱ مگابایت)<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0]??null)} className="mt-1 block w-full text-sm"/></label>
+ <button disabled={busy} className="rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50 sm:col-span-2">{busy?"در حال ثبت…":"ثبت مشتری"}</button></form></div>
+ <div className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-4 text-lg font-black">ساخت حساب کارمند</h2><form onSubmit={createStaff} className="space-y-3">
+ <label className="block text-sm font-semibold">نام و نام خانوادگی<input required value={staff.name} onChange={e=>setStaff({...staff,name:e.target.value})} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+ <label className="block text-sm font-semibold">ایمیل<input required type="email" value={staff.email} onChange={e=>setStaff({...staff,email:e.target.value})} dir="ltr" className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left"/></label>
+ <label className="block text-sm font-semibold">رمز عبور<input required minLength={8} type="password" value={staff.password} onChange={e=>setStaff({...staff,password:e.target.value})} dir="ltr" className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left"/></label>
+ <label className="block text-sm font-semibold">نقش<select value={staff.role} onChange={e=>setStaff({...staff,role:e.target.value as "operator"|"admin"})} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"><option value="operator">اپراتور</option><option value="admin">مدیر</option></select></label>
+ <button disabled={busy} className="w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">ایجاد حساب کارمند</button></form></div></section>
+ <section className="rounded-3xl border border-brown-100 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-black">مشتریان و فعال‌سازی اشتراک</h2><form onSubmit={e=>{e.preventDefault();void load();}} className="flex gap-2"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="نام یا موبایل" className="min-w-0 rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"/><button className="rounded-xl bg-brown-700 px-4 text-white"><Search size={17}/></button></form></div>
+ <div className="mt-4 divide-y divide-brown-100">{customers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{c.first_name} {c.last_name}</p><p dir="ltr" className="mt-1 text-right text-xs text-brown-400">{c.phone} · {c.plan??"بدون اشتراک فعال"}</p></div><button onClick={()=>setSelected(c)} className="rounded-xl border border-brown-200 px-4 py-2 text-sm font-bold">فعال‌سازی / تمدید</button></div>)}{customers.length===0&&<p className="py-6 text-center text-sm text-brown-400">مشتری‌ای پیدا نشد.</p>}</div>
+ </section>
+ <section className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-3 text-lg font-black">پلن‌های فعال</h2><div className="grid gap-3 sm:grid-cols-2">{plans.map(p=><div key={p.id} className="rounded-xl bg-cream-50 p-4"><p className="font-bold">{p.name}</p><p className="mt-1 text-sm text-brown-500">{p.duration_months} ماه · {formatMoney(p.price_irr/10)}</p></div>)}</div></section>
+ <section className="rounded-3xl border border-brown-100 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-black">مدیریت منوی قهوه</h2><span className="text-xs text-brown-400">تغییر منوی مجاز Basic و Premium</span></div>
+ <form onSubmit={addCoffee} className="my-4 grid gap-2 sm:grid-cols-[1fr_1.5fr_auto]"><input required value={newCoffee.name} onChange={e=>setNewCoffee({...newCoffee,name:e.target.value})} placeholder="نام نوشیدنی جدید" className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"/><input value={newCoffee.description} onChange={e=>setNewCoffee({...newCoffee,description:e.target.value})} placeholder="توضیحات کوتاه (اختیاری)" className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"/><button disabled={busy} className="rounded-xl bg-brown-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">افزودن نوشیدنی</button></form>
+ <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm"><thead><tr className="border-b border-brown-100 text-right text-xs text-brown-400"><th className="p-3">نوشیدنی</th><th className="p-3">وضعیت</th>{plans.map(p=><th key={p.id} className="p-3">{p.name}</th>)}</tr></thead><tbody>{menuItems.map(item=><tr key={item.id} className="border-b border-brown-50"><td className="p-3"><b>{item.name}</b>{item.description&&<p className="mt-1 text-xs text-brown-400">{item.description}</p>}</td><td className="p-3"><button onClick={()=>void toggleCoffee(item)} disabled={busy} className={`rounded-full px-3 py-1 text-xs font-bold ${item.is_available?"bg-success-500/10 text-success-500":"bg-brown-100 text-brown-500"}`}>{item.is_available?"فعال":"غیرفعال"}</button></td>{plans.map(p=><td key={p.id} className="p-3"><input type="checkbox" aria-label={`مجاز برای ${p.name}`} checked={planMenu.some(x=>x.plan_id===p.id&&x.coffee_id===item.id)} disabled={busy||!item.is_available} onChange={()=>void togglePlanCoffee(p.id,item.id)} className="h-4 w-4 accent-brown-700"/></td>)}</tr>)}{menuItems.length===0&&<tr><td colSpan={2+plans.length} className="p-5 text-center text-brown-400">نوشیدنی‌ای در منو ثبت نشده است.</td></tr>}</tbody></table></div>
+ </section>
+ <section className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-3 text-lg font-black">نزدیک به انقضا</h2>{summary?.expiring_soon?.length?summary.expiring_soon.map((x,i)=><div key={i} className="flex justify-between border-b border-brown-50 py-2 text-sm"><span>{x.first_name} {x.last_name} · {x.phone}</span><span className="text-brown-400">{formatDate(x.expires_at)}</span></div>):<p className="text-sm text-brown-400">موردی در هفت روز آینده نیست.</p>}</section>
+ </div>
+ {selected&&<div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={activate} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-xl"><div><p className="text-xs text-brown-400">فعال‌سازی اشتراک برای</p><h2 className="mt-1 text-xl font-black">{selected.first_name} {selected.last_name}</h2><p dir="ltr" className="text-right text-sm text-brown-400">{selected.phone}</p></div>
+ <label className="block text-sm font-bold">پلن<select value={plan} onChange={e=>setPlan(e.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 p-3">{plans.map(p=><option key={p.code} value={p.code}>{p.name} · {formatMoney(p.price_irr/10)}</option>)}</select></label>
+ <label className="block text-sm font-bold">روش پرداخت<select value={method} onChange={e=>setMethod(e.target.value as "cash"|"pos")} className="mt-2 w-full rounded-xl border border-brown-200 p-3"><option value="cash">نقدی</option><option value="pos">کارت‌خوان</option></select></label>
+ <label className="block text-sm font-bold">توضیحات پرداخت (اختیاری)<input value={note} onChange={e=>setNote(e.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 p-3"/></label>
+ <div className="flex gap-2"><button disabled={busy} className="flex-1 rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">ثبت پرداخت و فعال‌سازی</button><button type="button" onClick={()=>setSelected(null)} className="rounded-xl border border-brown-200 px-4">انصراف</button></div></form></div>}
+ </main>;
 }
