@@ -13,7 +13,7 @@ export default function OperatorDashboard(){
   setData(result.data as Lookup);setCoffee((result.data as Lookup).allowed_coffees?.[0]?.id??"");setBusy(false);
  }
  async function redeem(){if(!data||!coffee)return;setBusy(true);setError("");setMessage("");
-  const {error}=await supabase.rpc("redeem_for_customer",{p_customer_id:data.customer.id,p_coffee_id:coffee});
+  const result=token.trim()?await supabase.rpc("redeem_coffee",{p_token:token.trim(),p_coffee_id:coffee}):await supabase.rpc("redeem_for_customer",{p_customer_id:data.customer.id,p_coffee_id:coffee});const error=result.error;
   if(error)setError(errorMessage(error,"ثبت تحویل انجام نشد."));else{setMessage("تحویل قهوه با موفقیت ثبت شد.");setData({...data,already_redeemed_today:true});}
   setBusy(false);
  }
