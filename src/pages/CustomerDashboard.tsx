@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useState} from "react";
-import {Coffee,LogOut,RefreshCw,QrCode,History,Clock3,CheckCircle2,Copy} from "lucide-react";\nimport {QRCodeSVG} from "qrcode.react";
+import {Coffee,LogOut,RefreshCw,QrCode,History,Clock3,CheckCircle2,Copy} from "lucide-react";
+import {QRCodeSVG} from "qrcode.react";
 import {useAuth} from "../context/AuthContext";
 import {supabase,formatDate,formatMoney} from "../lib/supabase";
 import {errorMessage} from "../lib/supabase";
