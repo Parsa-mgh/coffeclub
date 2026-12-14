@@ -91,14 +91,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         return;
       }
-      // Do not clear/reload the role for routine token refreshes.
+      // A token refresh must not clear the role or trigger another profile lookup.
       if (event === "TOKEN_REFRESHED" && currentUserId.current === nextUserId) return;
-      if (currentUserId.current === nextUserId && profile) return;
+      if (currentUserId.current === nextUserId && event !== "SIGNED_IN") return;
       currentUserId.current = nextUserId;
       setLoading(true);
-      void refreshProfile(nextUserId)
-        .catch(() => undefined)
-        .finally(() => setLoading(false));
+      void refreshProfile(nextUserId).catch(() => undefined).finally(() => setLoading(false));
     });
 
     return () => {
@@ -106,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       requestId.current += 1;
       subscription.unsubscribe();
     };
-  }, [refreshProfile, profile]);
+  }, [refreshProfile]);
 
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
