@@ -24,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const requestId = useRef(0);
   const currentUserId = useRef<string | null>(null);
+  const sessionRef = useRef<Session | null>(null);
 
   const loadProfile = useCallback(async (userId: string) => {
     const request = ++requestId.current;
@@ -43,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshProfile = useCallback(async (userId?: string) => {
-    const id = userId ?? session?.user.id;
+    const id = userId ?? sessionRef.current?.user.id;
     if (!id) {
       setProfile(null);
       setProfileError(null);
@@ -52,23 +53,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await loadProfile(id);
     } catch (error) {
-      setProfile(null);
       const message = error instanceof Error ? error.message : "خطای نامشخص هنگام بررسی نقش کاربر.";
-      setProfileError(message);
+      if (currentUserId.current === id) {
+        setProfile(null);
+        setProfileError(message);
+      }
       throw error;
     }
-  }, [session, loadProfile]);
+  }, [loadProfile]);
 
   useEffect(() => {
     let alive = true;
+    const applySession = (nextSession: Session | null) => {
+      sessionRef.current = nextSession;
+      setSession(nextSession);
+    };
+
     const initialize = async () => {
       try {
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
         if (!alive) return;
-        setSession(data.session);
+        applySession(data.session);
         currentUserId.current = data.session?.user.id ?? null;
-        if (data.session?.user) await refreshProfile(data.session.user.id);
+        if (data.session?.user) {
+          try {
+            await refreshProfile(data.session.user.id);
+          } catch {
+            // The context stores the actionable error for the protected routes.
+          }
+        }
       } catch (error) {
         if (alive) {
           setProfile(null);
@@ -82,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       const nextUserId = nextSession?.user.id ?? null;
-      setSession(nextSession);
+      applySession(nextSession);
       if (!nextUserId) {
         currentUserId.current = null;
         requestId.current += 1;
@@ -91,7 +105,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         return;
       }
-      // A token refresh must not clear the role or trigger another profile lookup.
       if (event === "TOKEN_REFRESHED" && currentUserId.current === nextUserId) return;
       if (currentUserId.current === nextUserId && event !== "SIGNED_IN") return;
       currentUserId.current = nextUserId;
@@ -111,6 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
     requestId.current += 1;
     currentUserId.current = null;
+    sessionRef.current = null;
+    setSession(null);
     setProfile(null);
     setProfileError(null);
   }, []);
