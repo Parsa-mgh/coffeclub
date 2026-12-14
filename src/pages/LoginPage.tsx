@@ -8,13 +8,16 @@ export default function LoginPage() {
   const [identity, setIdentity] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [resetMessage, setResetMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
   const navigate = useNavigate();
   const { refreshProfile } = useAuth();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setResetMessage("");
     setBusy(true);
     try {
       const value = identity.trim();
@@ -22,7 +25,7 @@ export default function LoginPage() {
       const email = /^09\d{9}$/.test(phone) ? customerEmail(phone) : value.toLowerCase();
       const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
       if (authError || !data.user) {
-        setError("شماره موبایل/ایمیل یا رمز عبور صحیح نیست.");
+        setError("ایمیل یا شماره موبایل یا رمز عبور صحیح نیست.");
         return;
       }
       await refreshProfile(data.user.id);
@@ -31,6 +34,28 @@ export default function LoginPage() {
       setError(caught instanceof Error ? caught.message : "خطا در بررسی سطح دسترسی حساب.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function requestPasswordReset() {
+    const email = identity.trim().toLowerCase();
+    setError("");
+    setResetMessage("");
+    if (!email.includes("@")) {
+      setError("برای بازیابی رمز، ایمیل مدیر را وارد کن.");
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (resetError) throw resetError;
+      setResetMessage("اگر این ایمیل در سامانه ثبت شده باشد، لینک بازیابی برای آن ارسال می‌شود. پوشه هرزنامه را هم بررسی کن.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "ارسال لینک بازیابی انجام نشد.");
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -51,8 +76,12 @@ export default function LoginPage() {
             <input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} dir="ltr" className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3 text-left outline-none focus:border-brown-500" />
           </label>
           {error && <p role="alert" className="rounded-xl bg-error-500/10 px-3 py-2 text-sm text-error-500">{error}</p>}
+          {resetMessage && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-700">{resetMessage}</p>}
           <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-brown-700 py-3 font-bold text-white disabled:opacity-60">
             {busy && <Loader2 size={18} className="animate-spin" />}ورود امن
+          </button>
+          <button type="button" onClick={() => void requestPasswordReset()} disabled={resetBusy} className="w-full py-2 text-sm font-semibold text-brown-600 underline disabled:opacity-50">
+            {resetBusy ? "در حال ارسال لینک..." : "فراموشی رمز عبور مدیر"}
           </button>
         </form>
         <p className="mt-5 text-center text-xs leading-6 text-brown-400">ثبت‌نام و فعال‌سازی اشتراک در محل کافه انجام می‌شود.</p>
