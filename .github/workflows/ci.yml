@@ -4,6 +4,9 @@ on:
     branches: [main, "fix/**"]
   pull_request:
     branches: [main]
+concurrency:
+  group: coffee-club-ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
