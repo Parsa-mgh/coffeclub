@@ -1,35 +1,132 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase, type AppProfile, type AppRole } from "../lib/supabase";
-interface AuthState { session:Session|null; user:User|null; profile:AppProfile|null; loading:boolean; role:AppRole|null; refreshProfile:(userId?:string)=>Promise<void>; signOut:()=>Promise<void>; }
-const AuthContext=createContext<AuthState|undefined>(undefined);
-export function AuthProvider({children}:{children:ReactNode}) {
- const [session,setSession]=useState<Session|null>(null),[profile,setProfile]=useState<AppProfile|null>(null),[loading,setLoading]=useState(true);
- const loadProfile=useCallback(async(userId:string)=>{
-  const [s,c]=await Promise.all([
-   supabase.from("staff").select("id,full_name,role,is_active").eq("auth_user_id",userId).maybeSingle(),
-   supabase.from("customers").select("id,first_name,last_name,phone,photo_path").eq("auth_user_id",userId).maybeSingle()
-  ]);
-  if(s.error) throw s.error; if(c.error) throw c.error;
-  if(s.data?.is_active) setProfile({...s.data,kind:"staff"} as AppProfile);
-  else if(c.data) setProfile({...c.data,kind:"customer"} as AppProfile);
-  else setProfile(null);
- },[]);
- const refreshProfile=useCallback(async(userId?:string)=>{const id=userId??session?.user.id;if(!id){setProfile(null);return;} await loadProfile(id);},[session,loadProfile]);
- useEffect(()=>{
-  let alive=true;
-  const init=async()=>{try{const {data}=await supabase.auth.getSession();if(!alive)return;setSession(data.session);if(data.session?.user)await loadProfile(data.session.user.id);}catch{if(alive)setProfile(null);}finally{if(alive)setLoading(false);}};
-  void init();
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{
-   setSession(next);setProfile(null);
-   if(!next?.user){setLoading(false);return;}
-   setLoading(true);Promise.resolve().then(()=>loadProfile(next.user.id)).catch(()=>setProfile(null)).finally(()=>setLoading(false));
-  });
-  return()=>{alive=false;subscription.unsubscribe();};
- },[loadProfile]);
- const signOut=useCallback(async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;setProfile(null);},[]);
- const role:AppRole|null=profile?.kind==="customer"?"customer":profile?.kind==="staff"?profile.role:null;
- const value=useMemo(()=>({session,user:session?.user??null,profile,loading,role,refreshProfile,signOut}),[session,profile,loading,role,refreshProfile,signOut]);
- return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+import type { AppProfile, AppRole } from "../lib/supabase";
+import { supabase } from "../lib/supabase";
+import { resolveProfile } from "../lib/roles";
+
+interface AuthState {
+  session: Session | null;
+  user: User | null;
+  profile: AppProfile | null;
+  profileError: string | null;
+  loading: boolean;
+  role: AppRole | null;
+  refreshProfile: (userId?: string) => Promise<void>;
+  signOut: () => Promise<void>;
 }
-export function useAuth(){const c=useContext(AuthContext);if(!c)throw new Error("useAuth must be used within AuthProvider");return c;}
+
+const AuthContext = createContext<AuthState | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<AppProfile | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const requestId = useRef(0);
+  const currentUserId = useRef<string | null>(null);
+
+  const loadProfile = useCallback(async (userId: string) => {
+    const request = ++requestId.current;
+    setProfileError(null);
+    const [staffResult, customerResult] = await Promise.all([
+      supabase.from("staff").select("id,full_name,role,is_active").eq("auth_user_id", userId).maybeSingle(),
+      supabase.from("customers").select("id,first_name,last_name,phone,photo_path").eq("auth_user_id", userId).maybeSingle(),
+    ]);
+    if (request !== requestId.current) return;
+    if (staffResult.error) throw new Error(`خطا در بررسی دسترسی کارکنان: ${staffResult.error.message}`);
+    if (customerResult.error) throw new Error(`خطا در بررسی پروفایل مشتری: ${customerResult.error.message}`);
+
+    const nextProfile = resolveProfile(staffResult.data, customerResult.data);
+    if (request !== requestId.current) return;
+    setProfile(nextProfile);
+    if (!nextProfile) throw new Error("برای این حساب، پروفایل فعال کاربری پیدا نشد.");
+  }, []);
+
+  const refreshProfile = useCallback(async (userId?: string) => {
+    const id = userId ?? session?.user.id;
+    if (!id) {
+      setProfile(null);
+      setProfileError(null);
+      return;
+    }
+    try {
+      await loadProfile(id);
+    } catch (error) {
+      setProfile(null);
+      const message = error instanceof Error ? error.message : "خطای نامشخص هنگام بررسی نقش کاربر.";
+      setProfileError(message);
+      throw error;
+    }
+  }, [session, loadProfile]);
+
+  useEffect(() => {
+    let alive = true;
+    const initialize = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (!alive) return;
+        setSession(data.session);
+        currentUserId.current = data.session?.user.id ?? null;
+        if (data.session?.user) await refreshProfile(data.session.user.id);
+      } catch (error) {
+        if (alive) {
+          setProfile(null);
+          setProfileError(error instanceof Error ? error.message : "خطا در دریافت اطلاعات حساب.");
+        }
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+    void initialize();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      const nextUserId = nextSession?.user.id ?? null;
+      setSession(nextSession);
+      if (!nextUserId) {
+        currentUserId.current = null;
+        requestId.current += 1;
+        setProfile(null);
+        setProfileError(null);
+        setLoading(false);
+        return;
+      }
+      // Do not clear/reload the role for routine token refreshes.
+      if (event === "TOKEN_REFRESHED" && currentUserId.current === nextUserId) return;
+      if (currentUserId.current === nextUserId && profile) return;
+      currentUserId.current = nextUserId;
+      setLoading(true);
+      void refreshProfile(nextUserId)
+        .catch(() => undefined)
+        .finally(() => setLoading(false));
+    });
+
+    return () => {
+      alive = false;
+      requestId.current += 1;
+      subscription.unsubscribe();
+    };
+  }, [refreshProfile, profile]);
+
+  const signOut = useCallback(async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    requestId.current += 1;
+    currentUserId.current = null;
+    setProfile(null);
+    setProfileError(null);
+  }, []);
+
+  const role: AppRole | null = profile?.kind === "customer" ? "customer" : profile?.kind === "staff" ? profile.role : null;
+  const value = useMemo(() => ({
+    session, user: session?.user ?? null, profile, profileError, loading, role, refreshProfile, signOut,
+  }), [session, profile, profileError, loading, role, refreshProfile, signOut]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used within AuthProvider");
+  return context;
+}
