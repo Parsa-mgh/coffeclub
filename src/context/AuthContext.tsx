@@ -64,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let authRefreshTimer: ReturnType<typeof setTimeout> | null = null;
     const applySession = (nextSession: Session | null) => {
       sessionRef.current = nextSession;
       setSession(nextSession);
@@ -80,8 +81,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           try {
             await refreshProfile(data.session.user.id);
           } catch {
-            // The context stores the actionable error for the protected routes.
+            // The context stores the actionable error for protected routes.
           }
+        } else {
+          setProfile(null);
+          setProfileError(null);
         }
       } catch (error) {
         if (alive) {
@@ -107,13 +111,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (event === "TOKEN_REFRESHED" && currentUserId.current === nextUserId) return;
       if (currentUserId.current === nextUserId && event !== "SIGNED_IN") return;
+
       currentUserId.current = nextUserId;
+      setProfile(null);
+      setProfileError(null);
       setLoading(true);
-      void refreshProfile(nextUserId).catch(() => undefined).finally(() => setLoading(false));
+      // Defer Supabase queries until the auth callback has returned to avoid auth-lock deadlocks.
+      authRefreshTimer = setTimeout(() => {
+        void refreshProfile(nextUserId).catch(() => undefined).finally(() => {
+          if (alive && currentUserId.current === nextUserId) setLoading(false);
+        });
+      }, 0);
     });
 
     return () => {
       alive = false;
+      if (authRefreshTimer) clearTimeout(authRefreshTimer);
       requestId.current += 1;
       subscription.unsubscribe();
     };
@@ -128,6 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setProfile(null);
     setProfileError(null);
+    setLoading(false);
   }, []);
 
   const role: AppRole | null = profile?.kind === "customer" ? "customer" : profile?.kind === "staff" ? profile.role : null;
