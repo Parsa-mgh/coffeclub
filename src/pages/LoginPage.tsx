@@ -22,7 +22,7 @@ export default function LoginPage() {
     try {
       const value = identity.trim();
       const phone = normalizePhone(value);
-      const email = /^09\\d{9}$/.test(phone) ? customerEmail(phone) : value.toLowerCase();
+      const email = /^09\d{9}$/.test(phone) ? customerEmail(phone) : value.toLowerCase();
       const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
       if (authError || !data.user) {
         setError("ایمیل یا شماره موبایل یا رمز عبور صحیح نیست.");
@@ -41,7 +41,7 @@ export default function LoginPage() {
     const email = identity.trim().toLowerCase();
     setError("");
     setResetMessage("");
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError("برای بازیابی رمز، ایمیل معتبر مدیر را وارد کن.");
       return;
     }
