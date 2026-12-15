@@ -48,7 +48,7 @@ export default function LoginPage() {
     setResetBusy(true);
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: "https://coffee-club-route-sleuth.lovable.app/reset-password",
       });
       if (resetError) throw resetError;
       setResetMessage("اگر این ایمیل در سامانه ثبت شده باشد، لینک بازیابی برای آن ارسال می‌شود. پوشه هرزنامه را هم بررسی کن.");
