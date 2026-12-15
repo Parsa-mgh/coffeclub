@@ -38,7 +38,7 @@ export const errorMessage = (error: unknown, fallback: string) => {
     FORBIDDEN: "اجازه انجام این عملیات را ندارید.",
     INVALID_PHONE: "شماره موبایل معتبر نیست.",
     PHONE_EXISTS: "این شماره موبایل قبلاً ثبت شده است.",
-    WEAK_PASSWORD: "رمز عبور باید حداقل ۶ کاراکتر باشد.",
+    WEAK_PASSWORD: "رمز عبور باید حداقل ۸ کاراکتر باشد.",
     NAME_REQUIRED: "نام و نام خانوادگی الزامی است.",
     PHOTO_REQUIRED: "بارگذاری عکس الزامی است.",
     CUSTOMER_NOT_FOUND: "مشتری پیدا نشد.",
