@@ -22,7 +22,7 @@ export default function LoginPage() {
     try {
       const value = identity.trim();
       const phone = normalizePhone(value);
-      const email = /^09\d{9}$/.test(phone) ? customerEmail(phone) : value.toLowerCase();
+      const email = /^09\\d{9}$/.test(phone) ? customerEmail(phone) : value.toLowerCase();
       const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
       if (authError || !data.user) {
         setError("ایمیل یا شماره موبایل یا رمز عبور صحیح نیست.");
@@ -41,15 +41,14 @@ export default function LoginPage() {
     const email = identity.trim().toLowerCase();
     setError("");
     setResetMessage("");
-    if (!email.includes("@")) {
-      setError("برای بازیابی رمز، ایمیل مدیر را وارد کن.");
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      setError("برای بازیابی رمز، ایمیل معتبر مدیر را وارد کن.");
       return;
     }
     setResetBusy(true);
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: "https://coffee-club-route-sleuth.lovable.app/reset-password",
-      });
+      const redirectTo = new URL("/reset-password", window.location.origin).toString();
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
       if (resetError) throw resetError;
       setResetMessage("اگر این ایمیل در سامانه ثبت شده باشد، لینک بازیابی برای آن ارسال می‌شود. پوشه هرزنامه را هم بررسی کن.");
     } catch (caught) {
