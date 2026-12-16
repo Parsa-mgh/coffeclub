@@ -452,4 +452,235 @@ export default function AdminDashboard() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => ope
+                  <button onClick={() => openEdit(c)} className="flex items-center gap-1 rounded-xl border border-brown-200 px-3 py-2 text-sm font-bold">
+                    <Pencil size={15} /> ویرایش
+                  </button>
+                  <button onClick={() => setSelected(c)} className="rounded-xl border border-brown-200 px-4 py-2 text-sm font-bold">
+                    فعال‌سازی / تمدید
+                  </button>
+                </div>
+              </div>
+            ))}
+            {customers.length === 0 && <p className="py-6 text-center text-sm text-brown-400">مشتری‌ای پیدا نشد.</p>}
+          </div>
+        </section>
+        <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <h2 className="mb-3 text-lg font-black">پلن‌های فعال</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {plans.map((p) => (
+              <div key={p.id} className="rounded-xl bg-cream-50 p-4">
+                <p className="font-bold">{p.name}</p>
+                <p className="mt-1 text-sm text-brown-500">
+                  {p.duration_months} ماه · {formatMoney(p.price_irr / 10)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-black">مدیریت منوی قهوه</h2>
+            <span className="text-xs text-brown-400">تغییر منوی مجاز Basic و Premium</span>
+          </div>
+          <form onSubmit={addCoffee} className="my-4 grid gap-2 sm:grid-cols-[1fr_1.5fr_auto_auto]">
+            <input
+              required
+              value={newCoffee.name}
+              onChange={(e) => setNewCoffee({ ...newCoffee, name: e.target.value })}
+              placeholder="نام نوشیدنی جدید"
+              className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"
+            />
+            <input
+              value={newCoffee.description}
+              onChange={(e) => setNewCoffee({ ...newCoffee, description: e.target.value })}
+              placeholder="توضیحات کوتاه (اختیاری)"
+              className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"
+            />
+            <input
+              value={newCoffee.price}
+              onChange={(e) => setNewCoffee({ ...newCoffee, price: e.target.value })}
+              inputMode="numeric"
+              dir="ltr"
+              placeholder="قیمت (تومان)"
+              className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"
+            />
+            <button disabled={busy} className="rounded-xl bg-brown-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+              افزودن نوشیدنی
+            </button>
+          </form>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-brown-100 text-right text-xs text-brown-400">
+                  <th className="p-3">نوشیدنی</th>
+                  <th className="p-3">قیمت (تومان)</th>
+                  <th className="p-3">وضعیت</th>
+                  {plans.map((p) => (
+                    <th key={p.id} className="p-3">
+                      {p.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {menuItems.map((item) => (
+                  <tr key={item.id} className="border-b border-brown-50">
+                    <td className="p-3">
+                      <b>{item.name}</b>
+                      {item.description && <p className="mt-1 text-xs text-brown-400">{item.description}</p>}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={priceDraft[item.id] ?? String(Math.round((item.price_irr ?? 0) / 10))}
+                          onChange={(e) => setPriceDraft({ ...priceDraft, [item.id]: e.target.value })}
+                          inputMode="numeric"
+                          dir="ltr"
+                          aria-label={`قیمت ${item.name}`}
+                          className="w-28 rounded-lg border border-brown-200 bg-cream-50 px-2 py-1 text-sm"
+                        />
+                        <button onClick={() => void savePrice(item)} disabled={busy} className="rounded-lg bg-brown-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
+                          ذخیره
+                        </button>
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <button
+                        onClick={() => void toggleCoffee(item)}
+                        disabled={busy}
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${item.is_available ? "bg-success-500/10 text-success-500" : "bg-brown-100 text-brown-500"}`}
+                      >
+                        {item.is_available ? "فعال" : "غیرفعال"}
+                      </button>
+                    </td>
+                    {plans.map((p) => (
+                      <td key={p.id} className="p-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`مجاز برای ${p.name}`}
+                          checked={planMenu.some((x) => x.plan_id === p.id && x.coffee_id === item.id)}
+                          disabled={busy || !item.is_available}
+                          onChange={() => void togglePlanCoffee(p.id, item.id)}
+                          className="h-4 w-4 accent-brown-700"
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {menuItems.length === 0 && (
+                  <tr>
+                    <td colSpan={3 + plans.length} className="p-5 text-center text-brown-400">
+                      نوشیدنی‌ای در منو ثبت نشده است.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <h2 className="mb-3 text-lg font-black">نزدیک به انقضا</h2>
+          {summary?.expiring_soon?.length ? (
+            summary.expiring_soon.map((x, i) => (
+              <div key={i} className="flex justify-between border-b border-brown-50 py-2 text-sm">
+                <span>
+                  {x.first_name} {x.last_name} · {x.phone}
+                </span>
+                <span className="text-brown-400">{formatDate(x.expires_at)}</span>
+              </div>
+            ))
+          ) : (
+            <p className="text-sm text-brown-400">موردی در هفت روز آینده نیست.</p>
+          )}
+        </section>
+      </div>
+      {selected && (
+        <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4">
+          <form onSubmit={activate} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-xl">
+            <div>
+              <p className="text-xs text-brown-400">فعال‌سازی اشتراک برای</p>
+              <h2 className="mt-1 text-xl font-black">
+                {selected.first_name} {selected.last_name}
+              </h2>
+              <p dir="ltr" className="text-right text-sm text-brown-400">
+                {selected.phone}
+              </p>
+            </div>
+            <label className="block text-sm font-bold">
+              پلن
+              <select value={plan} onChange={(e) => setPlan(e.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 p-3">
+                {plans.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name} · {formatMoney(p.price_irr / 10)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-bold">
+              روش پرداخت
+              <select value={method} onChange={(e) => setMethod(e.target.value as "cash" | "pos")} className="mt-2 w-full rounded-xl border border-brown-200 p-3">
+                <option value="cash">نقدی</option>
+                <option value="pos">کارت‌خوان</option>
+              </select>
+            </label>
+            <label className="block text-sm font-bold">
+              توضیحات پرداخت (اختیاری)
+              <input value={note} onChange={(e) => setNote(e.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 p-3" />
+            </label>
+            <div className="flex gap-2">
+              <button disabled={busy} className="flex-1 rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">
+                ثبت پرداخت و فعال‌سازی
+              </button>
+              <button type="button" onClick={() => setSelected(null)} className="rounded-xl border border-brown-200 px-4">
+                انصراف
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {editing && (
+        <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4">
+          <form onSubmit={updateCustomer} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-xl">
+            <div>
+              <p className="text-xs text-brown-400">ویرایش اطلاعات مشتری</p>
+              <h2 className="mt-1 text-xl font-black">
+                {editing.first_name} {editing.last_name}
+              </h2>
+            </div>
+            <label className="block text-sm font-bold">
+              نام
+              <input required value={editForm.first} onChange={(e) => setEditForm({ ...editForm, first: e.target.value })} className="mt-2 w-full rounded-xl border border-brown-200 p-3" />
+            </label>
+            <label className="block text-sm font-bold">
+              نام خانوادگی
+              <input required value={editForm.last} onChange={(e) => setEditForm({ ...editForm, last: e.target.value })} className="mt-2 w-full rounded-xl border border-brown-200 p-3" />
+            </label>
+            <label className="block text-sm font-bold">
+              موبایل
+              <input required value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} dir="ltr" inputMode="tel" className="mt-2 w-full rounded-xl border border-brown-200 p-3" />
+            </label>
+            <label className="block text-sm font-bold">
+              عکس جدید (اختیاری، JPG/PNG/WebP، حداکثر ۱ مگابایت)
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setEditPhoto(e.target.files?.[0] ?? null)} className="mt-2 block w-full text-sm" />
+            </label>
+            <div className="flex gap-2">
+              <button disabled={editBusy} className="flex-1 rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">
+                {editBusy ? "در حال ذخیره…" : "ذخیره تغییرات"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setEditPhoto(null);
+                }}
+                className="rounded-xl border border-brown-200 px-4"
+              >
+                انصراف
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </main>
+  );
+}
