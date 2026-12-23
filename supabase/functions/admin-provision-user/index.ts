@@ -77,7 +77,8 @@ Deno.serve(async (request: Request) => {
       return respond({ success: true, customer_id: customer.id });
     }
 
-    if (action === "create_staff") {\n      if (staff.role !== "admin") return respond({ error: "FORBIDDEN" }, 403);
+    if (action === "create_staff") {
+      if (staff.role !== "admin") return respond({ error: "FORBIDDEN" }, 403);
       const email = String(body.email ?? "").trim().toLowerCase();
       const fullName = String(body.full_name ?? "").trim();
       const password = String(body.password ?? "");
