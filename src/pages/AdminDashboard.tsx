@@ -30,6 +30,7 @@ type MenuItem = {
   image_path?: string | null;
 };
 type PlanMenu = { plan_id: string; coffee_id: string };
+type CafeRow = { id: string; name: string; slug: string; is_active: boolean; owner_manager_id: string | null };
 const faToEn = (s: string) =>
   s
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
@@ -56,20 +57,23 @@ export default function AdminDashboard() {
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
   const [staff, setStaff] = useState({ email: "", name: "", password: "", role: "operator" as "operator" | "manager" | "admin" });
+  const [cafes, setCafes] = useState<CafeRow[]>([]);
+  const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });
   const [editing, setEditing] = useState<Customer | null>(null),
     [editForm, setEditForm] = useState({ first: "", last: "", phone: "" }),
     [editPhoto, setEditPhoto] = useState<File | null>(null),
     [editBusy, setEditBusy] = useState(false);
   const load = useCallback(async () => {
     setError("");
-    const [s, c, p, m, pm] = await Promise.all([
+    const [s, c, p, m, pm, cafeRows] = await Promise.all([
       supabase.rpc("admin_summary"),
       supabase.rpc("admin_customers", { p_q: query.trim() }),
       supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").order("price_irr"),
       supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
       supabase.from("plan_menu_items").select("plan_id,coffee_id"),
+      supabase.from("cafes").select("id,name,slug,is_active,owner_manager_id").order("created_at", { ascending: false }),
     ]);
-    if (s.error || c.error || p.error || m.error || pm.error) {
+    if (s.error || c.error || p.error || m.error || pm.error || cafeRows.error) {
       setError("بخشی از اطلاعات پنل دریافت نشد.");
       return;
     }
@@ -81,6 +85,7 @@ export default function AdminDashboard() {
     if (activePlans.length) setPlan((current) => activePlans.some((item) => item.code === current) ? current : activePlans[0].code);
     setMenuItems((m.data ?? []) as MenuItem[]);
     setPlanMenu((pm.data ?? []) as PlanMenu[]);
+    setCafes((cafeRows.data ?? []) as CafeRow[]);
   }, [query]);
   useEffect(() => {
     document.title = "مدیریت | کافی کلاب";
@@ -284,6 +289,21 @@ export default function AdminDashboard() {
     else await load();
     setBusy(false);
   }
+  async function createCafe(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError(""); setMessage("");
+    try {
+      const { error } = await supabase.rpc("admin_create_cafe", {
+        p_cafe_name: newCafe.name.trim(), p_slug: newCafe.slug.trim().toLowerCase(),
+        p_email: newCafe.email.trim().toLowerCase(), p_password: newCafe.password,
+        p_manager_name: newCafe.managerName.trim(),
+      });
+      if (error) throw error;
+      setMessage("کافه و حساب مدیر آن ساخته شد.");
+      setNewCafe({ name: "", slug: "", managerName: "", email: "", password: "" });
+      await load();
+    } catch (caught) { setError(errorMessage(caught, "ساخت کافه انجام نشد.")); }
+    finally { setBusy(false); }
+  }
   async function createStaff(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -398,47 +418,22 @@ export default function AdminDashboard() {
             </form>
           </div>
           {profile?.kind === "staff" && profile.role === "admin" && <div className="rounded-3xl border border-brown-100 bg-white p-5">
-            <h2 className="mb-4 text-lg font-black">ساخت حساب کارمند</h2>
-            <form onSubmit={createStaff} className="space-y-3">
-              <label className="block text-sm font-semibold">
-                نام و نام خانوادگی
-                <input required value={staff.name} onChange={(e) => setStaff({ ...staff, name: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3" />
-              </label>
-              <label className="block text-sm font-semibold">
-                ایمیل
-                <input
-                  required
-                  type="email"
-                  value={staff.email}
-                  onChange={(e) => setStaff({ ...staff, email: e.target.value })}
-                  dir="ltr"
-                  className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left"
-                />
-              </label>
-              <label className="block text-sm font-semibold">
-                رمز عبور
-                <input
-                  required
-                  minLength={8}
-                  type="password"
-                  value={staff.password}
-                  onChange={(e) => setStaff({ ...staff, password: e.target.value })}
-                  dir="ltr"
-                  className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left"
-                />
-              </label>
-              <label className="block text-sm font-semibold">
-                نقش
-                <select value={staff.role} onChange={(e) => setStaff({ ...staff, role: e.target.value as "operator" | "manager" | "admin" })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3">
-                  <option value="operator">اپراتور</option>
-                  <option value="manager">Manager</option>
-                  <option value="admin">مدیر سیستم</option>
-                </select>
-              </label>
-              <button disabled={busy} className="w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">
-                ایجاد حساب کارمند
-              </button>
+            <h2 className="mb-4 text-lg font-black">ایجاد کافه و حساب مدیر</h2>
+            <form onSubmit={createCafe} className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">نام کافه<input required value={newCafe.name} onChange={(e) => setNewCafe({ ...newCafe, name: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3" /></label>
+              <label className="text-sm font-semibold">شناسه کافه (slug)<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" dir="ltr" value={newCafe.slug} onChange={(e) => setNewCafe({ ...newCafe, slug: e.target.value })} placeholder="my-cafe" className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left" /></label>
+              <label className="text-sm font-semibold">نام مدیر کافه<input required value={newCafe.managerName} onChange={(e) => setNewCafe({ ...newCafe, managerName: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3" /></label>
+              <label className="text-sm font-semibold">ایمیل ورود مدیر<input required type="email" dir="ltr" value={newCafe.email} onChange={(e) => setNewCafe({ ...newCafe, email: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left" /></label>
+              <label className="text-sm font-semibold sm:col-span-2">رمز اولیه مدیر<input required minLength={8} type="password" value={newCafe.password} onChange={(e) => setNewCafe({ ...newCafe, password: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3" /></label>
+              <button disabled={busy} className="rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50 sm:col-span-2">ایجاد کافه و مدیر</button>
             </form>
+            <div className="mt-5 border-t border-brown-100 pt-4">
+              <h3 className="mb-2 font-bold">کافه‌های ثبت‌شده</h3>
+              <div className="divide-y divide-brown-100">
+                {cafes.map((cafe) => <div key={cafe.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-bold">{cafe.name}</p><p dir="ltr" className="text-xs text-brown-400">{cafe.slug}</p></div><span className="text-xs text-brown-500">{cafe.owner_manager_id ? "مدیر اختصاص داده شده" : "بدون مدیر"}</span></div>)}
+                {cafes.length === 0 && <p className="py-3 text-sm text-brown-400">هنوز کافه‌ای ثبت نشده است.</p>}
+              </div>
+            </div>
           </div>}
         </section>
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
