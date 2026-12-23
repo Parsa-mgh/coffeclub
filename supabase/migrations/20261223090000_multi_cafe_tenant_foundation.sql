@@ -76,8 +76,7 @@ alter table public.audit_logs
   add constraint audit_logs_cafe_fk foreign key (cafe_id) references public.cafes(id) on delete set null;
 
 -- Names, phone numbers and plan codes are unique inside a cafe, not globally.
-alter table public.customers drop constraint if exists customers_phone_key;
-alter table public.customers add constraint customers_cafe_phone_key unique (cafe_id, phone);
+-- Customer login currently uses phone as the Supabase identity; keep it globally unique.
 alter table public.coffee_menu drop constraint if exists coffee_menu_name_key;
 alter table public.coffee_menu add constraint coffee_menu_cafe_name_key unique (cafe_id, name);
 alter table public.subscription_plans drop constraint if exists subscription_plans_code_key;
