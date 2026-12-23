@@ -290,7 +290,7 @@ export default function AdminDashboard() {
   }
   async function toggleOperator(operator: Operator) {
     setBusy(true); setError(""); setMessage("");
-    const { error } = await supabase.from("staff").update({ is_active: !operator.is_active }).eq("id", operator.id).eq("role", "operator");
+    const { error } = await supabase.rpc("manager_set_operator_active", { p_staff_id: operator.id, p_is_active: !operator.is_active });
     if (error) setError(errorMessage(error, "تغییر وضعیت اپراتور انجام نشد."));
     else { setMessage(`وضعیت اپراتور «${operator.full_name}» تغییر کرد.`); await load(); }
     setBusy(false);
