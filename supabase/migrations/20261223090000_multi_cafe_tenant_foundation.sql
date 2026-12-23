@@ -51,11 +51,7 @@ begin
   update public.qr_tokens set cafe_id = v_cafe_id where cafe_id is null;
   update public.redemptions set cafe_id = v_cafe_id where cafe_id is null;
 
-  -- Preserve nullable cafe_id for historical audit events not linked to a cafe.
-  update public.audit_logs
-     set cafe_id = v_cafe_id
-   where cafe_id is null
-     and entity_type in ('customer','payment','subscription','redemption','coffee_menu','plan');
+  -- Historical audit rows are immutable; leave their cafe_id null.
 end $$;
 
 alter table public.staff
