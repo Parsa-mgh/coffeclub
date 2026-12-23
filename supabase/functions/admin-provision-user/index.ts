@@ -85,7 +85,7 @@ Deno.serve(async (request: Request) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return respond({ error: "INVALID_EMAIL" }, 400);
       if (password.length < 8) return respond({ error: "WEAK_PASSWORD" }, 400);
       if (!fullName) return respond({ error: "NAME_REQUIRED" }, 400);
-      if (role !== "admin" && role !== "operator") return respond({ error: "INVALID_ROLE" }, 400);
+      if (role !== "admin" && role !== "manager" && role !== "operator") return respond({ error: "INVALID_ROLE" }, 400);
 
       const { data: created, error: createError } = await adminClient.auth.admin.createUser({
         email, password, email_confirm: true, user_metadata: { account_type: "staff", role },
