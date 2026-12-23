@@ -330,3 +330,61 @@ end $$;
 revoke all on function public.staff_customer_history(text) from public,anon,authenticated;
 
 commit;
+
+
+-- Subscription cancellation is manager-scoped; platform admins retain oversight.
+create or replace function public.admin_cancel_subscription(p_subscription_id uuid,p_reason text default null)
+returns jsonb language plpgsql security definer set search_path=''
+as $function$
+declare v_staff public.staff%rowtype; v_sub public.subscriptions%rowtype;
+begin
+ select * into v_staff from public.staff where auth_user_id=auth.uid() and is_active
+  and role in ('admin'::public.staff_role,'manager'::public.staff_role);
+ if not found then raise exception 'FORBIDDEN' using errcode='42501'; end if;
+ select * into v_sub from public.subscriptions where id=p_subscription_id for update;
+ if not found then raise exception 'SUBSCRIPTION_NOT_FOUND'; end if;
+ if not public.is_admin() and v_staff.cafe_id is distinct from v_sub.cafe_id then
+  raise exception 'CROSS_CAFE_ACCESS' using errcode='42501';
+ end if;
+ if v_sub.status='cancelled' then raise exception 'ALREADY_CANCELLED'; end if;
+ if exists(select 1 from public.subscriptions where customer_id=v_sub.customer_id and cafe_id=v_sub.cafe_id
+  and status<>'cancelled' and id<>v_sub.id and starts_at>=v_sub.expires_at) then
+  raise exception 'CANCEL_LATER_SUBSCRIPTION_FIRST';
+ end if;
+ update public.subscriptions set status='cancelled' where id=v_sub.id;
+ update public.payments set status='voided' where id=v_sub.payment_id and cafe_id=v_sub.cafe_id;
+ insert into public.audit_logs(actor_auth_user_id,cafe_id,action,entity_type,entity_id,details)
+ values(auth.uid(),v_sub.cafe_id,'subscription_cancelled','subscription',v_sub.id,
+  jsonb_build_object('customer_id',v_sub.customer_id,'payment_id',v_sub.payment_id,
+   'amount_irr',v_sub.price_snapshot_irr,'reason',nullif(btrim(p_reason),'')));
+ return jsonb_build_object('subscription_id',v_sub.id,'voided_amount_irr',v_sub.price_snapshot_irr);
+end $function$;
+
+-- Generic staff creation is reserved for platform administrators; cafe owners
+-- are provisioned only together with a cafe via admin_create_cafe.
+create or replace function public.create_staff(p_email text,p_password text,p_full_name text,p_role public.staff_role default 'admin'::public.staff_role)
+returns uuid language plpgsql security definer set search_path=''
+as $function$
+declare v_email text:=lower(btrim(coalesce(p_email,''))); v_uid uuid:=gen_random_uuid(); v_sid uuid;
+begin
+ if not public.is_admin() then raise exception 'FORBIDDEN' using errcode='42501'; end if;
+ if p_role<>'admin'::public.staff_role then raise exception 'ROLE_NOT_ALLOWED'; end if;
+ if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' then raise exception 'INVALID_EMAIL'; end if;
+ if length(coalesce(p_password,''))<8 then raise exception 'WEAK_PASSWORD'; end if;
+ if btrim(coalesce(p_full_name,''))='' then raise exception 'NAME_REQUIRED'; end if;
+ if exists(select 1 from auth.users where lower(email)=v_email) then raise exception 'EMAIL_EXISTS'; end if;
+ insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,
+  raw_app_meta_data,raw_user_meta_data,created_at,updated_at,confirmation_token,recovery_token,
+  email_change_token_new,email_change,email_change_token_current,phone_change,phone_change_token,reauthentication_token)
+ values('00000000-0000-0000-0000-000000000000',v_uid,'authenticated','authenticated',v_email,
+  extensions.crypt(p_password,extensions.gen_salt('bf')),now(),
+  '{"provider":"email","providers":["email"]}'::jsonb,'{}'::jsonb,now(),now(),'','','','','','','','');
+ insert into auth.identities(id,user_id,identity_data,provider,provider_id,last_sign_in_at,created_at,updated_at)
+ values(gen_random_uuid(),v_uid,jsonb_build_object('sub',v_uid::text,'email',v_email,'email_verified',true),
+  'email',v_uid::text,now(),now(),now());
+ insert into public.staff(auth_user_id,full_name,role) values(v_uid,btrim(p_full_name),'admin'::public.staff_role) returning id into v_sid;
+ insert into public.audit_logs(actor_auth_user_id,action,entity_type,entity_id,details)
+ values(auth.uid(),'platform_admin_created','staff',v_sid,jsonb_build_object('email',v_email));
+ return v_sid;
+end $function$;
+
