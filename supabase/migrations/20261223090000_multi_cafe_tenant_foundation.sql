@@ -79,6 +79,14 @@ alter table public.redemptions
 alter table public.audit_logs
   add constraint audit_logs_cafe_fk foreign key (cafe_id) references public.cafes(id) on delete set null;
 
+-- Names, phone numbers and plan codes are unique inside a cafe, not globally.
+alter table public.customers drop constraint if exists customers_phone_key;
+alter table public.customers add constraint customers_cafe_phone_key unique (cafe_id, phone);
+alter table public.coffee_menu drop constraint if exists coffee_menu_name_key;
+alter table public.coffee_menu add constraint coffee_menu_cafe_name_key unique (cafe_id, name);
+alter table public.subscription_plans drop constraint if exists subscription_plans_code_key;
+alter table public.subscription_plans add constraint subscription_plans_cafe_code_key unique (cafe_id, code);
+
 alter table public.customers alter column cafe_id set not null;
 alter table public.coffee_menu alter column cafe_id set not null;
 alter table public.subscription_plans alter column cafe_id set not null;
