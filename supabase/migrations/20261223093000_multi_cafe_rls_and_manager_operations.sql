@@ -238,8 +238,8 @@ begin
  if v_phone !~ '^09[0-9]{9}$' then raise exception 'INVALID_PHONE'; end if;
  if length(coalesce(p_password,''))<8 then raise exception 'WEAK_PASSWORD'; end if;
  if btrim(coalesce(p_first_name,''))='' or btrim(coalesce(p_last_name,''))='' then raise exception 'NAME_REQUIRED'; end if;
- if exists(select 1 from public.customers where cafe_id=v_staff.cafe_id and phone=v_phone) then raise exception 'PHONE_EXISTS'; end if;
- v_email:=v_phone||'+'||replace(v_staff.cafe_id::text,'-','')||'@customers.coffeeclub.app';
+ if exists(select 1 from public.customers where phone=v_phone) then raise exception 'PHONE_EXISTS'; end if;
+ v_email:=v_phone||'@customers.coffeeclub.app';
  insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,
   raw_app_meta_data,raw_user_meta_data,created_at,updated_at,confirmation_token,recovery_token,
   email_change_token_new,email_change,email_change_token_current,phone_change,phone_change_token,reauthentication_token)
