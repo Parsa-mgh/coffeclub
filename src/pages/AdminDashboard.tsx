@@ -27,6 +27,7 @@ type MenuItem = {
   is_available: boolean;
   display_order: number;
   price_irr: number;
+  image_path?: string | null;
 };
 type PlanMenu = { plan_id: string; coffee_id: string };
 const faToEn = (s: string) =>
@@ -55,6 +56,7 @@ export default function AdminDashboard() {
     [menuItems, setMenuItems] = useState<MenuItem[]>([]),
     [planMenu, setPlanMenu] = useState<PlanMenu[]>([]),
     [newCoffee, setNewCoffee] = useState({ name: "", description: "", price: "" }),
+    [newCoffeeImage, setNewCoffeeImage] = useState<File | null>(null),
     [priceDraft, setPriceDraft] = useState<Record<string, string>>({}),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState<Customer | null>(null),
@@ -77,7 +79,7 @@ export default function AdminDashboard() {
       supabase.rpc("admin_summary"),
       supabase.rpc("admin_customers", { p_q: query.trim() }),
       supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").eq("is_active", true).order("price_irr"),
-      supabase.from("coffee_menu").select("id,name,description,is_available,display_order,price_irr").order("display_order"),
+      supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
       supabase.from("plan_menu_items").select("plan_id,coffee_id"),
     ]);
     if (s.error || c.error || p.error || m.error || pm.error) {
@@ -208,19 +210,25 @@ export default function AdminDashboard() {
     setBusy(true);
     setError("");
     setMessage("");
-    const { error } = await supabase.from("coffee_menu").insert({
-      name,
-      description: newCoffee.description.trim() || null,
-      display_order: menuItems.length,
-      price_irr: Number.isFinite(toman) && toman > 0 ? Math.round(toman) * 10 : 0,
-    });
-    if (error) setError(errorMessage(error, "افزودن نوشیدنی انجام نشد."));
-    else {
-      setNewCoffee({ name: "", description: "", price: "" });
-      setMessage("نوشیدنی به منو اضافه شد.");
-      await load();
-    }
-    setBusy(false);
+    try {
+      const { data: created, error } = await supabase.from("coffee_menu").insert({
+        name, description: newCoffee.description.trim() || null, display_order: menuItems.length,
+        price_irr: Number.isFinite(toman) && toman > 0 ? Math.round(toman) * 10 : 0,
+      }).select("id").single();
+      if (error) throw error;
+      if (newCoffeeImage && created) {
+        if (newCoffeeImage.size > 3 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(newCoffeeImage.type)) throw new Error("عکس باید JPG/PNG/WebP و حداکثر ۳ مگابایت باشد.");
+        const ext = newCoffeeImage.type === "image/png" ? "png" : newCoffeeImage.type === "image/webp" ? "webp" : "jpg";
+        const path = `${created.id}/${crypto.randomUUID()}.${ext}`;
+        const uploaded = await supabase.storage.from("coffee-menu").upload(path, newCoffeeImage, { contentType: newCoffeeImage.type });
+        if (uploaded.error) throw uploaded.error;
+        const saved = await supabase.from("coffee_menu").update({ image_path: path }).eq("id", created.id);
+        if (saved.error) throw saved.error;
+      }
+      setNewCoffee({ name: "", description: "", price: "" }); setNewCoffeeImage(null);
+      setMessage("نوشیدنی به منو اضافه شد."); await load();
+    } catch (caught) { setError(errorMessage(caught, "افزودن نوشیدنی انجام نشد.")); }
+    finally { setBusy(false); }
   }
   async function savePrice(item: MenuItem) {
     const raw = faToEn(priceDraft[item.id] ?? "");
@@ -246,6 +254,27 @@ export default function AdminDashboard() {
       });
       await load();
     }
+    setBusy(false);
+  }
+  async function uploadCoffeeImage(item: MenuItem, file: File | null) {
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) { setError("عکس باید JPG/PNG/WebP و حداکثر ۳ مگابایت باشد."); return; }
+    setBusy(true); setError(""); setMessage("");
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const path = `${item.id}/${crypto.randomUUID()}.${ext}`;
+    const upload = await supabase.storage.from("coffee-menu").upload(path, file, { contentType: file.type });
+    if (upload.error) { setError(errorMessage(upload.error, "بارگذاری عکس انجام نشد.")); setBusy(false); return; }
+    const update = await supabase.from("coffee_menu").update({ image_path: path }).eq("id", item.id);
+    if (update.error) { await supabase.storage.from("coffee-menu").remove([path]); setError(errorMessage(update.error, "ثبت عکس انجام نشد.")); }
+    else { if (item.image_path) await supabase.storage.from("coffee-menu").remove([item.image_path]); setMessage(`عکس «${item.name}» به‌روزرسانی شد.`); await load(); }
+    setBusy(false);
+  }
+  async function removeCoffee(item: MenuItem) {
+    if (!window.confirm(`«${item.name}» از منوی قابل ارائه حذف شود؟`)) return;
+    setBusy(true); setError(""); setMessage("");
+    const { error } = await supabase.from("coffee_menu").update({ is_available: false }).eq("id", item.id);
+    if (error) setError(errorMessage(error, "حذف از منو انجام نشد."));
+    else { setMessage(`«${item.name}» از منوی قابل ارائه خارج شد.`); await load(); }
     setBusy(false);
   }
   async function toggleCoffee(item: MenuItem) {
@@ -504,6 +533,7 @@ export default function AdminDashboard() {
               placeholder="قیمت (تومان)"
               className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-sm"
             />
+            <label className="rounded-xl border border-brown-200 bg-cream-50 px-3 py-2 text-xs">عکس نوشیدنی<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setNewCoffeeImage(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs"/></label>
             <button disabled={busy} className="rounded-xl bg-brown-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
               افزودن نوشیدنی
             </button>
@@ -512,7 +542,7 @@ export default function AdminDashboard() {
             <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="border-b border-brown-100 text-right text-xs text-brown-400">
-                  <th className="p-3">نوشیدنی</th>
+                  <th className="p-3">نوشیدنی و عکس</th>
                   <th className="p-3">قیمت (تومان)</th>
                   <th className="p-3">وضعیت</th>
                   {plans.map((p) => (
@@ -526,7 +556,9 @@ export default function AdminDashboard() {
                 {menuItems.map((item) => (
                   <tr key={item.id} className="border-b border-brown-50">
                     <td className="p-3">
+                      {item.image_path && <img src={supabase.storage.from("coffee-menu").getPublicUrl(item.image_path).data.publicUrl} alt={item.name} className="mb-2 h-16 w-16 rounded-xl object-cover"/>}
                       <b>{item.name}</b>
+                      <label className="mt-2 block text-xs text-brown-500">تغییر عکس<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadCoffeeImage(item, e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs"/></label>
                       {item.description && <p className="mt-1 text-xs text-brown-400">{item.description}</p>}
                     </td>
                     <td className="p-3">
@@ -552,6 +584,7 @@ export default function AdminDashboard() {
                       >
                         {item.is_available ? "فعال" : "غیرفعال"}
                       </button>
+                      <button onClick={() => void removeCoffee(item)} disabled={busy || !item.is_available} title="حذف از منوی قابل ارائه" className="mr-2 rounded-full bg-error-500/10 px-3 py-1 text-xs font-bold text-error-500 disabled:opacity-40">حذف از منو</button>
                     </td>
                     {plans.map((p) => (
                       <td key={p.id} className="p-3">
