@@ -88,7 +88,10 @@ export default function AdminDashboard() {
     }
     setSummary(s.data as Summary);
     setCustomers((c.data ?? []) as Customer[]);
-    setPlans((p.data ?? []) as Plan[]);
+    const availablePlans = (p.data ?? []) as Plan[];
+    setPlans(availablePlans);
+    const activePlans = availablePlans.filter((item) => item.is_active);
+    if (activePlans.length) setPlan((current) => activePlans.some((item) => item.code === current) ? current : activePlans[0].code);
     setMenuItems((m.data ?? []) as MenuItem[]);
     setPlanMenu((pm.data ?? []) as PlanMenu[]);
   }, [query]);
