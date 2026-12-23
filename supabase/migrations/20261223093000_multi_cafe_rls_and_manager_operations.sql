@@ -148,7 +148,7 @@ create policy audit_read_scope on public.audit_logs for select to authenticated
 
 create or replace function public.manager_set_operator_active(p_staff_id uuid,p_is_active boolean)
 returns void language plpgsql security definer set search_path=''
-as $
+as $function$
 declare v_cafe uuid;
 begin
  select s.cafe_id into v_cafe from public.staff s
@@ -159,7 +159,7 @@ begin
  if not found then raise exception 'OPERATOR_NOT_FOUND'; end if;
  insert into public.audit_logs(actor_auth_user_id,cafe_id,action,entity_type,entity_id,details)
  values(auth.uid(),v_cafe,'operator_status_changed','staff',p_staff_id,jsonb_build_object('is_active',p_is_active));
-end $;
+end $function$;
 
 -- Manager provisions only operator accounts inside their own cafe.
 create or replace function public.manager_create_operator(
