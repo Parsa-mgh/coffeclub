@@ -78,7 +78,7 @@ export default function AdminDashboard() {
     const [s, c, p, m, pm] = await Promise.all([
       supabase.rpc("admin_summary"),
       supabase.rpc("admin_customers", { p_q: query.trim() }),
-      supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").eq("is_active", true).order("price_irr"),
+      supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").order("price_irr"),
       supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
       supabase.from("plan_menu_items").select("plan_id,coffee_id"),
     ]);
@@ -275,6 +275,14 @@ export default function AdminDashboard() {
     const { error } = await supabase.from("coffee_menu").update({ is_available: false }).eq("id", item.id);
     if (error) setError(errorMessage(error, "حذف از منو انجام نشد."));
     else { setMessage(`«${item.name}» از منوی قابل ارائه خارج شد.`); await load(); }
+    setBusy(false);
+  }
+  async function togglePlan(planItem: Plan) {
+    if (planItem.is_active && plans.filter((x) => x.is_active).length <= 1) { setError("حداقل یک پلن باید فعال بماند."); return; }
+    setBusy(true); setError(""); setMessage("");
+    const { error } = await supabase.from("subscription_plans").update({ is_active: !planItem.is_active }).eq("id", planItem.id);
+    if (error) setError(errorMessage(error, "تغییر وضعیت پلن انجام نشد."));
+    else { setMessage(`وضعیت پلن «${planItem.name}» تغییر کرد.`); await load(); }
     setBusy(false);
   }
   async function toggleCoffee(item: MenuItem) {
@@ -494,11 +502,11 @@ export default function AdminDashboard() {
           </div>
         </section>
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
-          <h2 className="mb-3 text-lg font-black">پلن‌های فعال</h2>
+          <h2 className="mb-3 text-lg font-black">مدیریت پلن‌ها</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {plans.map((p) => (
               <div key={p.id} className="rounded-xl bg-cream-50 p-4">
-                <p className="font-bold">{p.name}</p>
+                <div className="flex items-center justify-between gap-2"><p className="font-bold">{p.name}</p><button onClick={() => void togglePlan(p)} disabled={busy} className={`rounded-full px-3 py-1 text-xs font-bold ${p.is_active ? "bg-success-500/10 text-success-500" : "bg-brown-100 text-brown-500"}`}>{p.is_active ? "فعال" : "غیرفعال"}</button></div>
                 <p className="mt-1 text-sm text-brown-500">
                   {p.duration_months} ماه · {formatMoney(p.price_irr / 10)}
                 </p>
@@ -642,7 +650,7 @@ export default function AdminDashboard() {
             <label className="block text-sm font-bold">
               پلن
               <select value={plan} onChange={(e) => setPlan(e.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 p-3">
-                {plans.map((p) => (
+                {plans.filter((p) => p.is_active).map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.name} · {formatMoney(p.price_irr / 10)}
                   </option>
