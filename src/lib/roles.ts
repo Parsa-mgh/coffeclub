@@ -13,7 +13,7 @@ export function isStaffActive(value: unknown): boolean {
 export function dashboardPath(role: AppRole): string {
   switch (role) {
     case "admin": return "/admin";
-    case "manager": return "/admin";
+    case "manager": return "/manager";
     case "operator": return "/operator";
     case "customer": return "/customer";
   }
