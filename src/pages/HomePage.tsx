@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Coffee, ShieldCheck, Clock3, QrCode, Sparkles, ArrowLeft, Check } from "lucide-react";
 import { supabase, formatMoney } from "../lib/supabase";
 
-interface PublicPlan { code: string; name: string; description: string; duration_months: number; price_toman: number; per_coffee_toman: number; menu: {name:string;description:string|null}[]; }
+interface PublicPlan { code: string; name: string; description: string; duration_months: number; price_toman: number; per_coffee_toman: number; menu: {name:string;description:string|null;image_path?:string|null}[]; }
 export default function HomePage() {
   const [plans,setPlans]=useState<PublicPlan[]>([]);
   const [loading,setLoading]=useState(true);
@@ -36,7 +36,7 @@ export default function HomePage() {
           <div className="flex items-start justify-between"><div><span className="text-xs font-black tracking-widest text-brown-400">{p.code}</span><h3 className="mt-2 text-2xl font-black">{p.name}</h3></div><span className="rounded-full bg-cream-100 px-3 py-1 text-xs font-bold text-brown-600">{p.duration_months} ماه</span></div>
           <p className="mt-3 min-h-12 text-sm leading-7 text-brown-500">{p.description}</p><div className="mt-5"><strong className="text-3xl font-black">{formatMoney(p.price_toman)}</strong><span className="mr-2 text-xs text-brown-400">برای کل دوره</span></div>
           <p className="mt-1 text-xs text-brown-400">هزینه‌ی مؤثر هر نوشیدنی در صورت استفاده‌ی ۳۰ روزه: {formatMoney(p.per_coffee_toman)}</p>
-          <div className="my-6 h-px bg-brown-100"/><p className="mb-3 text-sm font-bold">منوی مجاز این پلن</p><ul className="space-y-2">{p.menu.map(m=><li key={m.name} className="flex items-center gap-2 text-sm text-brown-600"><Check size={16} className="text-success-500"/>{m.name}</li>)}</ul>
+          <div className="my-6 h-px bg-brown-100"/><p className="mb-3 text-sm font-bold">منوی مجاز این پلن</p><ul className="space-y-2">{p.menu.map(m=><li key={m.name} className="flex items-center gap-3 rounded-xl bg-cream-50 p-2 text-sm text-brown-600">{m.image_path?<img src={supabase.storage.from("coffee-menu").getPublicUrl(m.image_path).data.publicUrl} alt={m.name} className="h-14 w-14 rounded-lg object-cover"/>:<span className="grid h-14 w-14 place-items-center rounded-lg bg-brown-100"><Coffee size={20}/></span>}<span className="flex items-center gap-2"><Check size={16} className="text-success-500"/>{m.name}</span></li>)}</ul>
           <Link to="/login" className="mt-7 block rounded-xl bg-brown-700 py-3 text-center text-sm font-bold text-white hover:bg-brown-800">عضویت از طریق کافه</Link>
         </article>)}</div>}
         <p className="mt-7 text-center text-xs leading-6 text-brown-400">سهمیه‌ی استفاده‌نشده به روز بعد منتقل نمی‌شود. قیمت‌ها از اطلاعات فعال پلن در سامانه دریافت می‌شوند.</p>
