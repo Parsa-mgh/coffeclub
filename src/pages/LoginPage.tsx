@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Coffee, Loader2, ArrowRight } from "lucide-react";
 import { supabase, customerEmail, normalizePhone } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+
+type CafeOption = { id: string; name: string; slug: string };
 
 export default function LoginPage() {
   const [identity, setIdentity] = useState("");
@@ -11,6 +13,19 @@ export default function LoginPage() {
   const [resetMessage, setResetMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
+  const [cafes, setCafes] = useState<CafeOption[]>([]);
+  const [cafeId, setCafeId] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    void supabase.rpc("public_cafe_login_options").then(({ data }) => {
+      if (!alive) return;
+      const options = (data ?? []) as CafeOption[];
+      setCafes(options);
+      if (options.length === 1) setCafeId(options[0].id);
+    });
+    return () => { alive = false; };
+  }, []);
   const navigate = useNavigate();
   const { refreshProfile } = useAuth();
 
@@ -22,13 +37,20 @@ export default function LoginPage() {
     try {
       const value = identity.trim();
       const phone = normalizePhone(value);
-      const email = /^09\d{9}$/.test(phone) ? customerEmail(phone) : value.toLowerCase();
-      const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
-      if (authError || !data.user) {
+      const isCustomerPhone = /^09\d{9}$/.test(phone);
+      const emails = isCustomerPhone
+        ? [...(cafeId ? [phone + "+" + cafeId.replace(/-/g, "") + "@customers.coffeeclub.app"] : []), customerEmail(phone)]
+        : [value.toLowerCase()];
+      let signedInUser = null;
+      for (const email of [...new Set(emails)]) {
+        const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
+        if (!authError && data.user) { signedInUser = data.user; break; }
+      }
+      if (!signedInUser) {
         setError("ایمیل یا شماره موبایل یا رمز عبور صحیح نیست.");
         return;
       }
-      await refreshProfile(data.user.id);
+      await refreshProfile(signedInUser.id);
       navigate("/dashboard", { replace: true });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "خطا در بررسی سطح دسترسی حساب.");
@@ -71,6 +93,12 @@ export default function LoginPage() {
           <label className="block text-sm font-semibold">شماره موبایل یا ایمیل
             <input required autoComplete="username" value={identity} onChange={event => setIdentity(event.target.value)} dir="ltr" className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3 text-left outline-none focus:border-brown-500" placeholder="0912... یا staff@example.com" />
           </label>
+          {/^09\\d{9}$/.test(normalizePhone(identity)) && cafes.length > 0 && <label className="block text-sm font-semibold">کافه
+            <select required value={cafeId} onChange={event => setCafeId(event.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3">
+              <option value="">انتخاب کافه</option>
+              {cafes.map(cafe => <option key={cafe.id} value={cafe.id}>{cafe.name}</option>)}
+            </select>
+          </label>}
           <label className="block text-sm font-semibold">رمز عبور
             <input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} dir="ltr" className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3 text-left outline-none focus:border-brown-500" />
           </label>
