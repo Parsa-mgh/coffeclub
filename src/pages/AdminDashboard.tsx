@@ -130,23 +130,16 @@ export default function AdminDashboard() {
         path = `${phone}/${crypto.randomUUID()}.${photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : "jpg"}`;
       const { error: uploadError } = await supabase.storage.from("customer-photos").upload(path, photo, { contentType: photo.type, upsert: false });
       if (uploadError) throw uploadError;
-      const { data: provisioned, error: provisionError } = await supabase.functions.invoke("admin-provision-user", {
-        body: {
-          action: "create_customer",
-          phone,
-          first_name: newCustomer.first.trim(),
-          last_name: newCustomer.last.trim(),
-          password: newCustomer.password,
-          photo_path: path,
-        },
+      const { error: provisionError } = await supabase.rpc("create_customer", {
+        p_phone: phone,
+        p_first_name: newCustomer.first.trim(),
+        p_last_name: newCustomer.last.trim(),
+        p_password: newCustomer.password,
+        p_photo_path: path,
       });
       if (provisionError) {
         await supabase.storage.from("customer-photos").remove([path]);
-        throw new Error(await readFunctionError(provisionError));
-      }
-      if (provisioned?.error) {
-        await supabase.storage.from("customer-photos").remove([path]);
-        throw new Error(String(provisioned.error));
+        throw provisionError;
       }
       setMessage("مشتری با موفقیت ثبت شد. حالا می‌توانی اشتراکش را فعال کنی.");
       setNewCustomer({ phone: "", first: "", last: "", password: "" });
