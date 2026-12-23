@@ -12,6 +12,6 @@ export function RequireRole({ role, children }: { role: AppRole; children: React
   if (!session) return <Navigate to="/login" state={{ from: location }} replace />;
   if (profileError) return <RoleLookupFailed />;
   if (!profile || !currentRole) return <Navigate to="/login" replace />;
-  if (currentRole !== role && !(role === "admin" && currentRole === "manager")) return <Navigate to={dashboardPath(currentRole)} replace />;
+  if (currentRole !== role) return <Navigate to={dashboardPath(currentRole)} replace />;
   return <>{children}</>;
 }
