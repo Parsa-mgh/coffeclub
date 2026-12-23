@@ -56,7 +56,6 @@ export default function AdminDashboard() {
     [message, setMessage] = useState("");
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
-  const [staff, setStaff] = useState({ email: "", name: "", password: "", role: "operator" as "operator" | "manager" | "admin" });
   const [cafes, setCafes] = useState<CafeRow[]>([]);
   const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });
   const [editing, setEditing] = useState<Customer | null>(null),
@@ -304,27 +303,7 @@ export default function AdminDashboard() {
     } catch (caught) { setError(errorMessage(caught, "ساخت کافه انجام نشد.")); }
     finally { setBusy(false); }
   }
-  async function createStaff(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      const { error } = await supabase.rpc("create_staff", {
-        p_email: staff.email.trim().toLowerCase(),
-        p_password: staff.password,
-        p_full_name: staff.name.trim(),
-        p_role: staff.role,
-      });
-      if (error) throw error;
-      setMessage("حساب کارمند ایجاد شد.");
-      setStaff({ email: "", name: "", password: "", role: "operator" });
-    } catch (caught) {
-      setError(errorMessage(caught, "ساخت حساب کارمند انجام نشد."));
-    } finally {
-      setBusy(false);
-    }
-  }
+
   return (
     <main dir="rtl" className="min-h-screen bg-cream-50">
       <header className="sticky top-0 z-10 border-b border-brown-100 bg-brown-800 text-white">
