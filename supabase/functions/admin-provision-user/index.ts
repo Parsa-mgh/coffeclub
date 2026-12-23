@@ -32,7 +32,7 @@ Deno.serve(async (request: Request) => {
     const { data: staff, error: staffError } = await adminClient
       .from("staff").select("id,role,is_active").eq("auth_user_id", callerData.user.id).maybeSingle();
     if (staffError) return respond({ error: "ROLE_LOOKUP_FAILED" }, 500);
-    if (!staff || !staff.is_active || staff.role !== "admin") return respond({ error: "FORBIDDEN" }, 403);
+    if (!staff || !staff.is_active || (staff.role !== "admin" && staff.role !== "manager")) return respond({ error: "FORBIDDEN" }, 403);
 
     const body = await request.json();
     const action = String(body?.action ?? "");
@@ -77,7 +77,7 @@ Deno.serve(async (request: Request) => {
       return respond({ success: true, customer_id: customer.id });
     }
 
-    if (action === "create_staff") {
+    if (action === "create_staff") {\n      if (staff.role !== "admin") return respond({ error: "FORBIDDEN" }, 403);
       const email = String(body.email ?? "").trim().toLowerCase();
       const fullName = String(body.full_name ?? "").trim();
       const password = String(body.password ?? "");
