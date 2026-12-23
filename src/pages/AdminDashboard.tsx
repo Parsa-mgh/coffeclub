@@ -66,7 +66,7 @@ export default function AdminDashboard() {
     [message, setMessage] = useState("");
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
-  const [staff, setStaff] = useState({ email: "", name: "", password: "", role: "operator" as "operator" | "admin" });
+  const [staff, setStaff] = useState({ email: "", name: "", password: "", role: "operator" as "operator" | "manager" | "admin" });
   const [editing, setEditing] = useState<Customer | null>(null),
     [editForm, setEditForm] = useState({ first: "", last: "", phone: "" }),
     [editPhoto, setEditPhoto] = useState<File | null>(null),
@@ -413,7 +413,7 @@ export default function AdminDashboard() {
               </label>
               <label className="block text-sm font-semibold">
                 نقش
-                <select value={staff.role} onChange={(e) => setStaff({ ...staff, role: e.target.value as "operator" | "admin" })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3">
+                <select value={staff.role} onChange={(e) => setStaff({ ...staff, role: e.target.value as "operator" | "manager" | "admin" })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3">
                   <option value="operator">اپراتور</option>
                   <option value="admin">مدیر</option>
                 </select>
