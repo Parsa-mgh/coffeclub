@@ -8,12 +8,12 @@ export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
-export type AppRole = "customer" | "operator" | "admin";
+export type AppRole = "customer" | "operator" | "manager" | "admin";
 export interface CustomerProfile {
   kind: "customer"; id: string; first_name: string; last_name: string; phone: string; photo_path: string | null;
 }
 export interface StaffProfile {
-  kind: "staff"; id: string; full_name: string; role: "operator" | "admin"; is_active: boolean;
+  kind: "staff"; id: string; full_name: string; role: "operator" | "manager" | "admin"; is_active: boolean;
 }
 export type AppProfile = CustomerProfile | StaffProfile;
 export interface Plan {
@@ -21,7 +21,7 @@ export interface Plan {
   duration_months: number; daily_quota: number; price_irr: number; is_active: boolean;
 }
 export interface CoffeeItem {
-  id: string; name: string; description: string | null; is_available: boolean; display_order: number;
+  id: string; name: string; description: string | null; image_path?: string | null; is_available: boolean; display_order: number;
 }
 export const toEnglishDigits = (value: string) => value
   .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
