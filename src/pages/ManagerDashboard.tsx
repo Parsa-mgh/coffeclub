@@ -30,6 +30,7 @@ type MenuItem = {
   image_path?: string | null;
 };
 type PlanMenu = { plan_id: string; coffee_id: string };
+type Operator = { id: string; full_name: string; role: string; is_active: boolean; created_at: string };
 const faToEn = (s: string) =>
   s
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
@@ -55,21 +56,23 @@ export default function AdminDashboard() {
     [message, setMessage] = useState("");
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
-  const [staff, setStaff] = useState({ email: "", name: "", password: "", role: "operator" as "operator" | "manager" | "admin" });
+  const [staff, setStaff] = useState({ email: "", name: "", password: "" });
+  const [operators, setOperators] = useState<Operator[]>([]);
   const [editing, setEditing] = useState<Customer | null>(null),
     [editForm, setEditForm] = useState({ first: "", last: "", phone: "" }),
     [editPhoto, setEditPhoto] = useState<File | null>(null),
     [editBusy, setEditBusy] = useState(false);
   const load = useCallback(async () => {
     setError("");
-    const [s, c, p, m, pm] = await Promise.all([
+    const [s, c, p, m, pm, staffRows] = await Promise.all([
       supabase.rpc("admin_summary"),
       supabase.rpc("admin_customers", { p_q: query.trim() }),
       supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").order("price_irr"),
       supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
       supabase.from("plan_menu_items").select("plan_id,coffee_id"),
+      supabase.from("staff").select("id,full_name,role,is_active,created_at").eq("role", "operator").order("created_at", { ascending: false }),
     ]);
-    if (s.error || c.error || p.error || m.error || pm.error) {
+    if (s.error || c.error || p.error || m.error || pm.error || staffRows.error) {
       setError("بخشی از اطلاعات پنل دریافت نشد.");
       return;
     }
@@ -81,6 +84,7 @@ export default function AdminDashboard() {
     if (activePlans.length) setPlan((current) => activePlans.some((item) => item.code === current) ? current : activePlans[0].code);
     setMenuItems((m.data ?? []) as MenuItem[]);
     setPlanMenu((pm.data ?? []) as PlanMenu[]);
+    setOperators((staffRows.data ?? []) as Operator[]);
   }, [query]);
   useEffect(() => {
     document.title = "مدیریت | کافی کلاب";
@@ -284,23 +288,30 @@ export default function AdminDashboard() {
     else await load();
     setBusy(false);
   }
+  async function toggleOperator(operator: Operator) {
+    setBusy(true); setError(""); setMessage("");
+    const { error } = await supabase.from("staff").update({ is_active: !operator.is_active }).eq("id", operator.id).eq("role", "operator");
+    if (error) setError(errorMessage(error, "تغییر وضعیت اپراتور انجام نشد."));
+    else { setMessage(`وضعیت اپراتور «${operator.full_name}» تغییر کرد.`); await load(); }
+    setBusy(false);
+  }
   async function createStaff(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const { error } = await supabase.rpc("create_staff", {
+      const { error } = await supabase.rpc("manager_create_operator", {
         p_email: staff.email.trim().toLowerCase(),
         p_password: staff.password,
         p_full_name: staff.name.trim(),
-        p_role: staff.role,
+
       });
       if (error) throw error;
       setMessage("حساب کارمند ایجاد شد.");
-      setStaff({ email: "", name: "", password: "", role: "operator" });
+      setStaff({ email: "", name: "", password: "" });
     } catch (caught) {
-      setError(errorMessage(caught, "ساخت حساب کارمند انجام نشد."));
+      setError(errorMessage(caught, "ساخت حساب اپراتور کافه انجام نشد."));
     } finally {
       setBusy(false);
     }
@@ -397,8 +408,8 @@ export default function AdminDashboard() {
               </button>
             </form>
           </div>
-          {profile?.kind === "staff" && profile.role === "admin" && <div className="rounded-3xl border border-brown-100 bg-white p-5">
-            <h2 className="mb-4 text-lg font-black">ساخت حساب کارمند</h2>
+          {profile?.kind === "staff" && profile.role === "manager" && <div className="rounded-3xl border border-brown-100 bg-white p-5">
+            <h2 className="mb-4 text-lg font-black">ساخت حساب اپراتور کافه</h2>
             <form onSubmit={createStaff} className="space-y-3">
               <label className="block text-sm font-semibold">
                 نام و نام خانوادگی
@@ -427,19 +438,23 @@ export default function AdminDashboard() {
                   className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-left"
                 />
               </label>
-              <label className="block text-sm font-semibold">
-                نقش
-                <select value={staff.role} onChange={(e) => setStaff({ ...staff, role: e.target.value as "operator" | "manager" | "admin" })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3">
-                  <option value="operator">اپراتور</option>
-                  <option value="manager">Manager</option>
-                  <option value="admin">مدیر سیستم</option>
-                </select>
-              </label>
-              <button disabled={busy} className="w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">
-                ایجاد حساب کارمند
+<button disabled={busy} className="w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">
+                ایجاد حساب اپراتور
               </button>
             </form>
           </div>}
+        </section>
+        <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <h2 className="mb-3 text-lg font-black">اپراتورهای این کافه</h2>
+          <div className="divide-y divide-brown-100">
+            {operators.map((operator) => (
+              <div key={operator.id} className="flex items-center justify-between gap-3 py-3">
+                <div><p className="font-bold">{operator.full_name}</p><p className="text-xs text-brown-400">{operator.is_active ? "فعال" : "غیرفعال"}</p></div>
+                <button disabled={busy} onClick={() => void toggleOperator(operator)} className="rounded-xl border border-brown-200 px-3 py-2 text-sm font-bold">{operator.is_active ? "غیرفعال‌کردن" : "فعال‌کردن"}</button>
+              </div>
+            ))}
+            {operators.length === 0 && <p className="py-4 text-sm text-brown-400">هنوز اپراتوری برای این کافه ثبت نشده است.</p>}
+          </div>
         </section>
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
