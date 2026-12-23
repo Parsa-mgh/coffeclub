@@ -418,7 +418,7 @@ export default function AdminDashboard() {
               </button>
             </form>
           </div>
-          <div className="rounded-3xl border border-brown-100 bg-white p-5">
+          {profile?.kind === "staff" && profile.role === "admin" && <div className="rounded-3xl border border-brown-100 bg-white p-5">
             <h2 className="mb-4 text-lg font-black">ساخت حساب کارمند</h2>
             <form onSubmit={createStaff} className="space-y-3">
               <label className="block text-sm font-semibold">
@@ -452,14 +452,15 @@ export default function AdminDashboard() {
                 نقش
                 <select value={staff.role} onChange={(e) => setStaff({ ...staff, role: e.target.value as "operator" | "manager" | "admin" })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3">
                   <option value="operator">اپراتور</option>
-                  <option value="admin">مدیر</option>
+                  <option value="manager">Manager</option>
+                  <option value="admin">مدیر سیستم</option>
                 </select>
               </label>
               <button disabled={busy} className="w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">
                 ایجاد حساب کارمند
               </button>
             </form>
-          </div>
+          </div>}
         </section>
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
