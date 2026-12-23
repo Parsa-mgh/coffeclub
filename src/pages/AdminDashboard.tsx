@@ -35,19 +35,6 @@ const faToEn = (s: string) =>
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
     .replace(/[,٬\s]/g, "");
-async function readFunctionError(err: unknown): Promise<string> {
-  const response = (err as { context?: Response }).context;
-  if (response) {
-    try {
-      const body = await response.clone().json();
-      if (body?.error) return String(body.error);
-    } catch {
-      /* ignore */
-    }
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
 export default function AdminDashboard() {
   const { profile, signOut } = useAuth();
   const [summary, setSummary] = useState<Summary | null>(null),
