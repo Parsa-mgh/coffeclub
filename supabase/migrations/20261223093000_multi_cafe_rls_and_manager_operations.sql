@@ -103,9 +103,8 @@ create policy cafes_admin_write on public.cafes for all to authenticated
 create policy staff_read_scope on public.staff for select to authenticated
  using (public.is_admin() or auth_user_id=(select auth.uid()) or
    (cafe_id=public.current_staff_cafe_id() and public.is_manager()));
-create policy staff_manager_update_operator on public.staff for update to authenticated
- using (cafe_id=public.current_staff_cafe_id() and public.is_manager() and role='operator'::public.staff_role)
- with check (cafe_id=public.current_staff_cafe_id() and role='operator'::public.staff_role);
+-- Operator status changes go through a narrow RPC, not unrestricted row updates.
+
 
 create policy customers_read_scope on public.customers for select to authenticated
  using (public.is_admin() or auth_user_id=(select auth.uid()) or
@@ -145,6 +144,22 @@ create policy redemptions_read_scope on public.redemptions for select to authent
    select 1 from public.customers c where c.id=redemptions.customer_id and c.auth_user_id=(select auth.uid())));
 create policy audit_read_scope on public.audit_logs for select to authenticated
  using (public.is_admin() or (cafe_id=public.current_staff_cafe_id() and public.is_manager()));
+
+
+create or replace function public.manager_set_operator_active(p_staff_id uuid,p_is_active boolean)
+returns void language plpgsql security definer set search_path=''
+as $
+declare v_cafe uuid;
+begin
+ select s.cafe_id into v_cafe from public.staff s
+  where s.auth_user_id=auth.uid() and s.is_active and s.role='manager'::public.staff_role;
+ if v_cafe is null then raise exception 'FORBIDDEN' using errcode='42501'; end if;
+ update public.staff set is_active=p_is_active
+  where id=p_staff_id and cafe_id=v_cafe and role='operator'::public.staff_role;
+ if not found then raise exception 'OPERATOR_NOT_FOUND'; end if;
+ insert into public.audit_logs(actor_auth_user_id,cafe_id,action,entity_type,entity_id,details)
+ values(auth.uid(),v_cafe,'operator_status_changed','staff',p_staff_id,jsonb_build_object('is_active',p_is_active));
+end $;
 
 -- Manager provisions only operator accounts inside their own cafe.
 create or replace function public.manager_create_operator(
