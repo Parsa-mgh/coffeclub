@@ -171,12 +171,6 @@ begin
 end $$;
 
 -- Existing public catalogue stays backwards-compatible but only serves the original cafe.
-create or replace function public.public_catalog()
-returns jsonb language sql stable security definer set search_path=''
-as $$
- select coalesce(public.public_catalog_for_cafe('legacy-coffee-club'),'{"plans": []}'::jsonb)
-$$;
-
 create or replace function public.public_catalog_for_cafe(p_slug text)
 returns jsonb language sql stable security definer set search_path=''
 as $$
@@ -192,5 +186,12 @@ as $$
  ),'[]'::jsonb))
  from public.cafes c where c.slug=p_slug and c.is_active
 $$;
+
+create or replace function public.public_catalog()
+returns jsonb language sql stable security definer set search_path=''
+as $$
+ select coalesce(public.public_catalog_for_cafe('legacy-coffee-club'),'{"plans": []}'::jsonb)
+$$;
+
 
 commit;
