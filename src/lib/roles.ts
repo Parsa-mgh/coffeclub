@@ -2,7 +2,7 @@ import type { AppProfile, AppRole, CustomerProfile, StaffProfile } from "./supab
 
 export function normalizeStaffRole(value: unknown): StaffProfile["role"] {
   const role = String(value ?? "").trim().toLowerCase();
-  if (role === "admin" || role === "operator") return role;
+  if (role === "admin" || role === "manager" || role === "operator") return role;
   throw new Error(role ? `نقش کارمند نامعتبر است: ${role}` : "نقش کارمند در پروفایل ثبت نشده است.");
 }
 
@@ -12,7 +12,7 @@ export function isStaffActive(value: unknown): boolean {
 
 export function dashboardPath(role: AppRole): string {
   switch (role) {
-    case "admin": return "/admin";
+    case "admin": return "/admin";\n    case "manager": return "/admin";
     case "operator": return "/operator";
     case "customer": return "/customer";
   }
