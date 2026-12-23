@@ -300,17 +300,13 @@ export default function AdminDashboard() {
     setError("");
     setMessage("");
     try {
-      const { data, error } = await supabase.functions.invoke("admin-provision-user", {
-        body: {
-          action: "create_staff",
-          email: staff.email.trim().toLowerCase(),
-          password: staff.password,
-          full_name: staff.name.trim(),
-          role: staff.role,
-        },
+      const { error } = await supabase.rpc("create_staff", {
+        p_email: staff.email.trim().toLowerCase(),
+        p_password: staff.password,
+        p_full_name: staff.name.trim(),
+        p_role: staff.role,
       });
-      if (error) throw new Error(await readFunctionError(error));
-      if (data?.error) throw new Error(String(data.error));
+      if (error) throw error;
       setMessage("حساب کارمند ایجاد شد.");
       setStaff({ email: "", name: "", password: "", role: "operator" });
     } catch (caught) {
