@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useState} from "react";
-import {Coffee,LogOut,RefreshCw,QrCode,KeyRound,History,Clock3,CheckCircle2,Copy,TrendingUp} from "lucide-react";
+import {Coffee,LogOut,RefreshCw,KeyRound,History,Clock3,CheckCircle2,Copy,TrendingUp} from "lucide-react";
 import {useAuth} from "../context/AuthContext";
 import {supabase,formatDate,formatMoney} from "../lib/supabase";
 import {errorMessage} from "../lib/supabase";
