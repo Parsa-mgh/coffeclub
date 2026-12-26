@@ -30,7 +30,9 @@ type MenuItem = {
   image_path?: string | null;
 };
 type PlanMenu = { plan_id: string; coffee_id: string };
-type CafeRow = { id: string; name: string; slug: string; is_active: boolean; owner_manager_id: string | null; address: string | null; description: string | null; image_path: string | null; display_order: number };
+type CafeRow = { id: string; name: string; slug: string; is_active: boolean; owner_manager_id: string | null; address: string | null; description: string | null; image_path: string | null; display_order: number; manager_name?: string | null; operators_total?: number; operators_active?: number; customers_total?: number; active_subscriptions?: number; plans_total?: number; plans_active?: number; revenue_30d_irr?: number; redemptions_30d?: number; created_at?: string };
+type CafeAnalytics = { from: string; to: string; revenue_irr: number; payments_count: number; average_payment_irr: number; new_customers: number; active_subscriptions: number; redemptions_total: number; customer_days: number; usage_rate: number | null; new_vs_renewal: { new: number; renewal: number }; by_plan: { plan: string; plan_name: string; sales: number; revenue_irr: number }[]; by_coffee: { coffee: string; redemptions: number }[]; daily: { day: string; revenue_irr: number; payments: number }[] };
+const tehranDateRange = (days: number) => { const to = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); const d = new Date(`${to}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - days + 1); return { from: d.toISOString().slice(0, 10), to }; };
 const faToEn = (s: string) =>
   s
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
@@ -57,6 +59,10 @@ export default function AdminDashboard() {
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
   const [cafes, setCafes] = useState<CafeRow[]>([]);
+  const [businessOverview, setBusinessOverview] = useState<CafeRow[]>([]);
+  const [selectedCafeId, setSelectedCafeId] = useState("");
+  const [analyticsDays, setAnalyticsDays] = useState(30);
+  const [analytics, setAnalytics] = useState<CafeAnalytics | null>(null);
   const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });
   const [editingCafe, setEditingCafe] = useState<CafeRow | null>(null);
   const [cafeForm, setCafeForm] = useState({ address: "", description: "", display_order: "0", is_active: true });
@@ -67,28 +73,44 @@ export default function AdminDashboard() {
     [editBusy, setEditBusy] = useState(false);
   const load = useCallback(async () => {
     setError("");
-    const [s, c, p, m, pm, cafeRows] = await Promise.all([
-      supabase.rpc("admin_summary"),
-      supabase.rpc("admin_customers", { p_q: query.trim() }),
-      supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").order("price_irr"),
-      supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
-      supabase.from("plan_menu_items").select("plan_id,coffee_id"),
-      supabase.from("cafes").select("id,name,slug,is_active,owner_manager_id,address,description,image_path,display_order").order("display_order").order("created_at", { ascending: false }),
+    const overviewResult = await supabase.rpc("admin_business_overview");
+    if (overviewResult.error) {
+      setError(errorMessage(overviewResult.error, "دریافت نمای کلی کسب‌وکار انجام نشد."));
+      return;
+    }
+    const overviewRows = (overviewResult.data ?? []) as CafeRow[];
+    setBusinessOverview(overviewRows);
+    setCafes(overviewRows);
+    const targetCafeId = selectedCafeId || overviewRows[0]?.id || "";
+    if (!targetCafeId) {
+      setSummary(null); setCustomers([]); setPlans([]); setMenuItems([]); setPlanMenu([]); setAnalytics(null);
+      return;
+    }
+    if (!selectedCafeId) setSelectedCafeId(targetCafeId);
+    const range = tehranDateRange(analyticsDays);
+    const [s, customersResult, p, m, pm, analyticsResult] = await Promise.all([
+      supabase.rpc("admin_cafe_summary", { p_cafe_id: targetCafeId }),
+      supabase.rpc("admin_cafe_customers", { p_cafe_id: targetCafeId, p_q: query.trim() }),
+      supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").eq("cafe_id", targetCafeId).order("price_irr"),
+      supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").eq("cafe_id", targetCafeId).order("display_order"),
+      supabase.from("plan_menu_items").select("plan_id,coffee_id").eq("cafe_id", targetCafeId),
+      supabase.rpc("admin_cafe_analytics", { p_cafe_id: targetCafeId, p_from: range.from, p_to: range.to }),
     ]);
-    if (s.error || c.error || p.error || m.error || pm.error || cafeRows.error) {
-      setError("بخشی از اطلاعات پنل دریافت نشد.");
+    if (s.error || customersResult.error || p.error || m.error || pm.error || analyticsResult.error) {
+      const firstError = s.error || customersResult.error || p.error || m.error || pm.error || analyticsResult.error;
+      setError(errorMessage(firstError, "بخشی از اطلاعات کافه انتخاب‌شده دریافت نشد."));
       return;
     }
     setSummary(s.data as Summary);
-    setCustomers((c.data ?? []) as Customer[]);
+    setCustomers((customersResult.data ?? []) as Customer[]);
     const availablePlans = (p.data ?? []) as Plan[];
     setPlans(availablePlans);
     const activePlans = availablePlans.filter((item) => item.is_active);
     if (activePlans.length) setPlan((current) => activePlans.some((item) => item.code === current) ? current : activePlans[0].code);
     setMenuItems((m.data ?? []) as MenuItem[]);
     setPlanMenu((pm.data ?? []) as PlanMenu[]);
-    setCafes((cafeRows.data ?? []) as CafeRow[]);
-  }, [query]);
+    setAnalytics(analyticsResult.data as CafeAnalytics);
+  }, [query, selectedCafeId, analyticsDays]);
   useEffect(() => {
     document.title = "مدیریت | کافی کلاب";
     void load();
@@ -130,7 +152,9 @@ export default function AdminDashboard() {
         const { error: uploadError } = await supabase.storage.from("customer-photos").upload(uploadedPath, photo, { contentType: photo.type, upsert: false });
         if (uploadError) throw uploadError;
       }
-      const { error: provisionError } = await supabase.rpc("create_customer", {
+      if (!selectedCafeId) throw new Error("ابتدا یک کافه را انتخاب کن.");
+      const { error: provisionError } = await supabase.rpc("admin_create_customer", {
+        p_cafe_id: selectedCafeId,
         p_phone: phone,
         p_first_name: newCustomer.first.trim(),
         p_last_name: newCustomer.last.trim(),
@@ -205,8 +229,9 @@ export default function AdminDashboard() {
     setError("");
     setMessage("");
     try {
+      if (!selectedCafeId) throw new Error("ابتدا یک کافه را انتخاب کن.");
       const { data: created, error } = await supabase.from("coffee_menu").insert({
-        name, description: newCoffee.description.trim() || null, display_order: menuItems.length,
+        cafe_id: selectedCafeId, name, description: newCoffee.description.trim() || null, display_order: menuItems.length,
         price_irr: Number.isFinite(toman) && toman > 0 ? Math.round(toman) * 10 : 0,
       }).select("id").single();
       if (error) throw error;
@@ -216,7 +241,7 @@ export default function AdminDashboard() {
         const path = `${created.id}/${crypto.randomUUID()}.${ext}`;
         const uploaded = await supabase.storage.from("coffee-menu").upload(path, newCoffeeImage, { contentType: newCoffeeImage.type });
         if (uploaded.error) throw uploaded.error;
-        const saved = await supabase.from("coffee_menu").update({ image_path: path }).eq("id", created.id);
+        const saved = await supabase.from("coffee_menu").update({ image_path: path }).eq("id", created.id).eq("cafe_id", selectedCafeId);
         if (saved.error) throw saved.error;
       }
       setNewCoffee({ name: "", description: "", price: "" }); setNewCoffeeImage(null);
@@ -258,7 +283,7 @@ export default function AdminDashboard() {
     const path = `${item.id}/${crypto.randomUUID()}.${ext}`;
     const upload = await supabase.storage.from("coffee-menu").upload(path, file, { contentType: file.type });
     if (upload.error) { setError(errorMessage(upload.error, "بارگذاری عکس انجام نشد.")); setBusy(false); return; }
-    const update = await supabase.from("coffee_menu").update({ image_path: path }).eq("id", item.id);
+    const update = await supabase.from("coffee_menu").update({ image_path: path }).eq("id", item.id).eq("cafe_id", selectedCafeId);
     if (update.error) { await supabase.storage.from("coffee-menu").remove([path]); setError(errorMessage(update.error, "ثبت عکس انجام نشد.")); }
     else { if (item.image_path) await supabase.storage.from("coffee-menu").remove([item.image_path]); setMessage(`عکس «${item.name}» به‌روزرسانی شد.`); await load(); }
     setBusy(false);
@@ -266,7 +291,7 @@ export default function AdminDashboard() {
   async function removeCoffee(item: MenuItem) {
     if (!window.confirm(`«${item.name}» از منوی قابل ارائه حذف شود؟`)) return;
     setBusy(true); setError(""); setMessage("");
-    const { error } = await supabase.from("coffee_menu").update({ is_available: false }).eq("id", item.id);
+    const { error } = await supabase.from("coffee_menu").update({ is_available: false }).eq("id", item.id).eq("cafe_id", selectedCafeId);
     if (error) setError(errorMessage(error, "حذف از منو انجام نشد."));
     else { setMessage(`«${item.name}» از منوی قابل ارائه خارج شد.`); await load(); }
     setBusy(false);
@@ -274,14 +299,14 @@ export default function AdminDashboard() {
   async function togglePlan(planItem: Plan) {
     if (planItem.is_active && plans.filter((x) => x.is_active).length <= 1) { setError("حداقل یک پلن باید فعال بماند."); return; }
     setBusy(true); setError(""); setMessage("");
-    const { error } = await supabase.from("subscription_plans").update({ is_active: !planItem.is_active }).eq("id", planItem.id);
+    const { error } = await supabase.from("subscription_plans").update({ is_active: !planItem.is_active }).eq("id", planItem.id).eq("cafe_id", selectedCafeId);
     if (error) setError(errorMessage(error, "تغییر وضعیت پلن انجام نشد."));
     else { setMessage(`وضعیت پلن «${planItem.name}» تغییر کرد.`); await load(); }
     setBusy(false);
   }
   async function toggleCoffee(item: MenuItem) {
     setBusy(true);
-    const { error } = await supabase.from("coffee_menu").update({ is_available: !item.is_available }).eq("id", item.id);
+    const { error } = await supabase.from("coffee_menu").update({ is_available: !item.is_available }).eq("id", item.id).eq("cafe_id", selectedCafeId);
     if (error) setError(errorMessage(error, "تغییر وضعیت نوشیدنی انجام نشد."));
     else await load();
     setBusy(false);
@@ -290,7 +315,7 @@ export default function AdminDashboard() {
     setBusy(true);
     setError("");
     const exists = planMenu.some((x) => x.plan_id === planId && x.coffee_id === coffeeId);
-    const result = exists ? await supabase.from("plan_menu_items").delete().eq("plan_id", planId).eq("coffee_id", coffeeId) : await supabase.from("plan_menu_items").insert({ plan_id: planId, coffee_id: coffeeId });
+    const result = exists ? await supabase.from("plan_menu_items").delete().eq("cafe_id", selectedCafeId).eq("plan_id", planId).eq("coffee_id", coffeeId) : await supabase.from("plan_menu_items").insert({ cafe_id: selectedCafeId, plan_id: planId, coffee_id: coffeeId });
     if (result.error) setError(errorMessage(result.error, "تغییر منوی مجاز پلن انجام نشد."));
     else {
       const drink = menuItems.find((item) => item.id === coffeeId);
@@ -414,20 +439,59 @@ export default function AdminDashboard() {
             {message}
           </p>
         )}
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            { label: "کل مشتریان", value: summary?.customers ?? "—", icon: Users },
-            { label: "اشتراک فعال", value: summary?.active_subscriptions ?? "—", icon: CheckCircle2 },
-            { label: "تحویل امروز", value: summary?.redeemed_today ?? "—", icon: Coffee },
-            { label: "فروش امروز", value: summary ? formatMoney(summary.revenue_today_irr / 10) : "—", icon: Wallet },
-          ].map((x) => (
-            <div key={x.label} className="rounded-2xl border border-brown-100 bg-white p-4">
-              <x.icon className="mb-3 text-brown-500" />
-              <p className="text-xs text-brown-400">{x.label}</p>
-              <p className="mt-1 text-xl font-black">{typeof x.value === "number" ? x.value.toLocaleString("fa-IR") : x.value}</p>
-            </div>
-          ))}
+        <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-lg font-black">پرتفوی کافه‌ها</h2><p className="mt-1 text-xs text-brown-400">نمای کلی قراردادها و عملکرد هر کافه در ۳۰ روز اخیر</p></div>
+            <div className="rounded-xl bg-cream-50 px-4 py-2 text-sm font-bold">{businessOverview.length.toLocaleString("fa-IR")} کافه ثبت‌شده</div>
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {businessOverview.map((cafe) => <button type="button" key={cafe.id} onClick={() => setSelectedCafeId(cafe.id)} className={`rounded-2xl border p-4 text-right transition ${selectedCafeId === cafe.id ? "border-brown-700 bg-cream-100 ring-2 ring-brown-200" : "border-brown-100 bg-cream-50 hover:border-brown-300"}`}>
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-black">{cafe.name}</p><p className="mt-1 text-xs text-brown-400">{cafe.manager_name || "مدیر تعیین نشده"} · {cafe.slug}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${cafe.is_active ? "bg-success-500/10 text-success-600" : "bg-brown-200 text-brown-500"}`}>{cafe.is_active ? "فعال" : "غیرفعال"}</span></div>
+              <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl bg-white p-2"><span className="text-brown-400">مشتری</span><b className="mt-1 block text-base">{Number(cafe.customers_total || 0).toLocaleString("fa-IR")}</b></div>
+                <div className="rounded-xl bg-white p-2"><span className="text-brown-400">اپراتور فعال / کل</span><b className="mt-1 block text-base">{Number(cafe.operators_active || 0).toLocaleString("fa-IR")} / {Number(cafe.operators_total || 0).toLocaleString("fa-IR")}</b></div>
+                <div className="rounded-xl bg-white p-2"><span className="text-brown-400">اشتراک فعال</span><b className="mt-1 block text-base">{Number(cafe.active_subscriptions || 0).toLocaleString("fa-IR")}</b></div>
+                <div className="rounded-xl bg-white p-2"><span className="text-brown-400">پلن فعال / کل</span><b className="mt-1 block text-base">{Number(cafe.plans_active || 0).toLocaleString("fa-IR")} / {Number(cafe.plans_total || 0).toLocaleString("fa-IR")}</b></div>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-brown-100 pt-3 text-xs"><span className="text-brown-400">فروش ۳۰ روز</span><b>{formatMoney(Number(cafe.revenue_30d_irr || 0) / 10)}</b></div>
+              <div className="mt-2 text-left text-xs font-bold text-brown-600">{selectedCafeId === cafe.id ? "در حال مشاهده این کافه" : "ورود به داشبورد کافه ←"}</div>
+            </button>)}
+          </div>
         </section>
+        {selectedCafeId && <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-brown-400">کافه انتخاب‌شده</p><h2 className="text-xl font-black">{cafes.find(x => x.id === selectedCafeId)?.name || "کافه"}</h2></div>
+            <label className="text-sm font-bold">تغییر کافه<select value={selectedCafeId} onChange={e => setSelectedCafeId(e.target.value)} className="mr-2 rounded-xl border border-brown-200 bg-cream-50 p-2"><option value="">انتخاب کافه</option>{cafes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { label: "کل مشتریان", value: summary?.customers ?? "—", icon: Users },
+              { label: "اشتراک فعال", value: summary?.active_subscriptions ?? "—", icon: CheckCircle2 },
+              { label: "تحویل امروز", value: summary?.redeemed_today ?? "—", icon: Coffee },
+              { label: "فروش امروز", value: summary ? formatMoney(summary.revenue_today_irr / 10) : "—", icon: Wallet },
+            ].map((x) => <div key={x.label} className="rounded-2xl border border-brown-100 bg-cream-50 p-4"><x.icon className="mb-3 text-brown-500"/><p className="text-xs text-brown-400">{x.label}</p><p className="mt-1 text-xl font-black">{typeof x.value === "number" ? x.value.toLocaleString("fa-IR") : x.value}</p></div>)}
+          </div>
+        </section>}
+        {selectedCafeId && analytics && <section className="rounded-3xl border border-brown-100 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">تحلیل عملکرد کافه</h2><p className="mt-1 text-xs text-brown-400">بر اساس تاریخ کاری تهران، از {analytics.from} تا {analytics.to}</p></div>
+            <div className="flex gap-1 rounded-xl bg-cream-50 p-1">{[7,30,90].map(days => <button type="button" key={days} onClick={() => setAnalyticsDays(days)} className={`rounded-lg px-3 py-2 text-xs font-bold ${analyticsDays === days ? "bg-brown-700 text-white" : "text-brown-500"}`}>{days} روز</button>)}</div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">درآمد دوره</p><b className="mt-1 block text-lg">{formatMoney(analytics.revenue_irr / 10)}</b></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">تعداد پرداخت</p><b className="mt-1 block text-lg">{analytics.payments_count.toLocaleString("fa-IR")}</b></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">میانگین هر پرداخت</p><b className="mt-1 block text-lg">{formatMoney(analytics.average_payment_irr / 10)}</b></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">مشتری جدید</p><b className="mt-1 block text-lg">{analytics.new_customers.toLocaleString("fa-IR")}</b></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">تحویل نوشیدنی</p><b className="mt-1 block text-lg">{analytics.redemptions_total.toLocaleString("fa-IR")}</b></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">نرخ استفاده از سهمیه</p><b className="mt-1 block text-lg">{analytics.usage_rate == null ? "—" : `${(analytics.usage_rate * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`}</b><span className="text-[10px] text-brown-400">تحویل تقسیم بر روزهای اشتراک فعال</span></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">تمدید اشتراک</p><b className="mt-1 block text-lg">{analytics.new_vs_renewal.renewal.toLocaleString("fa-IR")}</b><span className="text-[10px] text-brown-400">اشتراک‌های تمدیدی</span></div>
+            <div className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">اشتراک فعال فعلی</p><b className="mt-1 block text-lg">{analytics.active_subscriptions.toLocaleString("fa-IR")}</b></div>
+          </div>
+          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+            <div><h3 className="mb-3 font-bold">روند فروش روزانه</h3><div className="space-y-2">{analytics.daily.filter((d,i) => analyticsDays <= 7 ? true : i % Math.max(1,Math.ceil(analytics.daily.length/15)) === 0 || i === analytics.daily.length-1).map(d => { const max = Math.max(1,...analytics.daily.map(x => x.revenue_irr)); return <div key={d.day} className="grid grid-cols-[82px_1fr_100px] items-center gap-2 text-[11px]"><span dir="ltr" className="text-brown-400">{d.day.slice(5)}</span><div className="h-2 overflow-hidden rounded-full bg-cream-100"><div className="h-full rounded-full bg-brown-600" style={{width:`${Math.max(0,d.revenue_irr/max*100)}%`}}/></div><b className="text-left">{formatMoney(d.revenue_irr/10)}</b></div>})}</div></div>
+            <div><h3 className="mb-3 font-bold">عملکرد پلن‌ها</h3>{analytics.by_plan.length ? <div className="space-y-3">{analytics.by_plan.map(p => <div key={p.plan}><div className="flex justify-between gap-2 text-sm"><b>{p.plan_name || p.plan}</b><span>{p.sales.toLocaleString("fa-IR")} فروش</span></div><p className="mt-1 text-xs text-brown-500">{formatMoney(p.revenue_irr/10)}</p></div>)}</div> : <p className="text-sm text-brown-400">در این بازه فروشی ثبت نشده است.</p>}
+              <h3 className="mb-3 mt-5 font-bold">محبوب‌ترین نوشیدنی‌ها</h3>{analytics.by_coffee.length ? <div className="space-y-2">{analytics.by_coffee.slice(0,5).map(x => <div key={x.coffee} className="flex justify-between text-sm"><span>{x.coffee}</span><b>{x.redemptions.toLocaleString("fa-IR")} تحویل</b></div>)}</div> : <p className="text-sm text-brown-400">تحویلی در این بازه ثبت نشده است.</p>}
+            </div>
+          </div>
+        </section>}
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-3xl border border-brown-100 bg-white p-5">
             <h2 className="mb-4 text-lg font-black">ثبت مشتری جدید</h2>
