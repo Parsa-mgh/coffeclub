@@ -1,7 +1,7 @@
 import {useCallback,useState,type FormEvent} from "react";
 import {Coffee,LogOut,QrCode,CheckCircle2,UserPlus} from "lucide-react";
 import {useAuth} from "../context/AuthContext";
-import {supabase,formatDate,errorMessage,toEnglishDigits} from "../lib/supabase";
+import {supabase,formatDate,errorMessage,normalizePhone,toEnglishDigits} from "../lib/supabase";
 type MenuCoffee={id:string;name:string;image_path?:string|null};
 type Card={customer:{id:string;first_name:string;last_name:string;photo_path:string|null};plan:string;expires_at:string;already_redeemed_today:boolean;allowed_coffees:MenuCoffee[]};
 export default function OperatorDashboard(){
@@ -27,14 +27,14 @@ export default function OperatorDashboard(){
  if(newPhoto){if(newPhoto.size>1024*1024)throw new Error("حجم عکس باید کمتر از یک مگابایت باشد.");if(!["image/jpeg","image/png","image/webp"].includes(newPhoto.type))throw new Error("فرمت عکس باید JPG، PNG یا WebP باشد.");photoPath=`${p}/${crypto.randomUUID()}.${newPhoto.type==="image/png"?"png":newPhoto.type==="image/webp"?"webp":"jpg"}`;const {error:upErr}=await supabase.storage.from("customer-photos").upload(photoPath,newPhoto,{contentType:newPhoto.type,upsert:false});if(upErr)throw upErr;}
  const {error}=await supabase.rpc("create_customer",{p_phone:p,p_first_name:newCustomer.first.trim(),p_last_name:newCustomer.last.trim(),p_password:newCustomer.password,p_photo_path:photoPath});
  if(error){if(photoPath)await supabase.storage.from("customer-photos").remove([photoPath]);throw error;}
- setMessage("مشتری با موفقیت ثبت شد. حالا می‌توانی با شماره‌اش جست‌وجو کنی و قهوه ثبت کنی.");
+ setMessage("مشتری با موفقیت ثبت شد. پس از فعال‌شدن اشتراک، می‌تواند کد دریافت قهوه بسازد.");
  setNewCustomer({phone:"",first:"",last:"",password:""});setNewPhoto(null);setShowAdd(false);setToken("");
  }catch(caught){setError(errorMessage(caught,"ثبت مشتری انجام نشد."));}finally{setAddBusy(false);}}
  const name=profile?.kind==="staff"?profile.full_name:"اپراتور";
  return <main dir="rtl" className="min-h-screen bg-cream-50 text-brown-900">
   <header className="sticky top-0 z-10 border-b border-brown-100 bg-brown-800 text-white"><div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4"><div className="flex items-center gap-2 font-black"><Coffee/> پنل اپراتور</div><div className="flex items-center gap-3"><span className="hidden text-sm text-cream-200 sm:block">{name}</span><button onClick={()=>void signOut()} className="flex items-center gap-2 rounded-full border border-white/30 px-3 py-2 text-sm"><LogOut size={16}/> خروج</button></div></div></header>
   <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
-   <section className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-brown-500">ثبت دریافت قهوه</p><h1 className="mt-1 text-3xl font-black">اسکن کد یا جست‌وجوی مشتری</h1></div><button onClick={()=>{setShowAdd(v=>!v);setError("");setMessage("");}} className="flex items-center gap-2 rounded-xl bg-brown-700 px-4 py-3 text-sm font-bold text-white"><UserPlus size={17}/> افزودن مشتری</button></section>
+   <section className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-brown-500">ثبت دریافت قهوه</p><h1 className="mt-1 text-3xl font-black">تأیید کد دریافت قهوه</h1></div><button onClick={()=>{setShowAdd(v=>!v);setError("");setMessage("");}} className="flex items-center gap-2 rounded-xl bg-brown-700 px-4 py-3 text-sm font-bold text-white"><UserPlus size={17}/> افزودن مشتری</button></section>
    {error&&<p role="alert" className="rounded-xl bg-error-500/10 p-3 text-sm text-error-500">{error}</p>}
    {message&&<p role="status" className="rounded-xl bg-success-500/10 p-3 text-sm text-success-500">{message}</p>}
    {showAdd&&<section className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-1 flex items-center gap-2 text-lg font-black"><UserPlus size={19}/> مشتری جدید</h2><p className="mb-4 text-xs text-brown-400">بعد از ثبت، اشتراک را مدیر فعال می‌کند.</p>
