@@ -93,7 +93,7 @@ export default function LoginPage() {
           <label className="block text-sm font-semibold">شماره موبایل یا ایمیل
             <input required autoComplete="username" value={identity} onChange={event => setIdentity(event.target.value)} dir="ltr" className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3 text-left outline-none focus:border-brown-500" placeholder="0912... یا staff@example.com" />
           </label>
-          {/^09\\d{9}$/.test(normalizePhone(identity)) && cafes.length > 0 && <label className="block text-sm font-semibold">کافه
+          {/^09\d{9}$/.test(normalizePhone(identity)) && cafes.length > 0 && <label className="block text-sm font-semibold">کافه
             <select required value={cafeId} onChange={event => setCafeId(event.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3">
               <option value="">انتخاب کافه</option>
               {cafes.map(cafe => <option key={cafe.id} value={cafe.id}>{cafe.name}</option>)}
@@ -108,7 +108,7 @@ export default function LoginPage() {
             {busy && <Loader2 size={18} className="animate-spin" />}ورود امن
           </button>
           <button type="button" onClick={() => void requestPasswordReset()} disabled={resetBusy} className="w-full py-2 text-sm font-semibold text-brown-600 underline disabled:opacity-50">
-            {resetBusy ? "در حال ارسال لینک..." : "فراموشی رمز عبور مدیر"}
+            {resetBusy ? "در حال ارسال لینک..." : "بازیابی رمز عبور کارکنان"}
           </button>
         </form>
         <p className="mt-5 text-center text-xs leading-6 text-brown-400">ثبت‌نام و فعال‌سازی اشتراک در محل کافه انجام می‌شود.</p>
