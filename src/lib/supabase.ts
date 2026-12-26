@@ -4,8 +4,22 @@ const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 if (!url || !anonKey) throw new Error("تنظیمات اتصال به پایگاه داده کامل نیست.");
 
+// Keep each browser tab on its own Supabase session and BroadcastChannel.
+const tabStorageIdKey = "coffee-club-auth-tab-id";
+let tabStorageId = sessionStorage.getItem(tabStorageIdKey);
+if (!tabStorageId) {
+  tabStorageId = crypto.randomUUID();
+  sessionStorage.setItem(tabStorageIdKey, tabStorageId);
+}
+
 export const supabase = createClient(url, anonKey, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: {
+    storage: sessionStorage,
+    storageKey: `coffee-club-auth-${tabStorageId}`,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
 });
 
 export type AppRole = "customer" | "operator" | "manager" | "admin";
@@ -51,7 +65,8 @@ export const errorMessage = (error: unknown, fallback: string) => {
     CUSTOMER_NOT_FOUND: "مشتری پیدا نشد.",
     NO_ACTIVE_SUBSCRIPTION: "اشتراک فعال وجود ندارد.",
     ALREADY_REDEEMED_TODAY: "سهمیه امروز قبلاً استفاده شده است.",
-    QR_INVALID_OR_EXPIRED: "کد QR نامعتبر یا منقضی شده است.",
+    QR_INVALID_OR_EXPIRED: "کد دریافت نامعتبر یا منقضی شده است.",
+    CODE_GENERATION_FAILED: "ساخت کد یکتا انجام نشد؛ دوباره تلاش کن.",
     COFFEE_NOT_ALLOWED: "این نوشیدنی در پلن مشتری مجاز نیست.",
     DUPLICATE_ACTIVATION: "پرداخت تکراری شناسایی شد؛ چند لحظه بعد دوباره بررسی کنید.",
   };
