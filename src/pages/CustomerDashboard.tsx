@@ -10,7 +10,7 @@ export default function CustomerDashboard(){
  const {profile,signOut}=useAuth();const [overview,setOverview]=useState<Overview|null>(null),[history,setHistory]=useState<History|null>(null),[pickupCode,setPickupCode]=useState<{code:string;expires_at:string;expires_in_seconds:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const load=useCallback(async()=>{setError("");const [a,b]=await Promise.all([supabase.rpc("my_overview"),supabase.rpc("my_history")]);if(a.error||b.error){setError(errorMessage(a.error??b.error,"اطلاعات حساب دریافت نشد."));return;}setOverview(a.data as Overview);setHistory(b.data as History);},[]);
  useEffect(()=>{document.title="حساب من | کافی کلاب";void load();},[load]);
- async function createPickupCode(){setBusy(true);setError("");setPickupCode(null);const {data,error}=await supabase.rpc("generate_qr");if(error)setError(errorMessage(error,"ساخت کد دریافت قهوه انجام نشد."));else setPickupCode(data);setBusy(false);}
+ async function createPickupCode(){setBusy(true);setError("");setPickupCode(null);const {data,error}=await supabase.rpc("generate_qr");if(error){const detail = error as {code?:string;message?:string};setError(errorMessage(error,`ساخت کد انجام نشد. جزئیات: ${detail.message??"خطای نامشخص"} (کد: ${detail.code??"نامشخص"})`));}else if(data?.code){setPickupCode(data as {code:string;expires_at:string;expires_in_seconds:number});}else{setError("پاسخ سرور برای ساخت کد ناقص بود؛ دوباره تلاش کن.");}setBusy(false);}
  async function copy(){if(pickupCode?.code)try{await navigator.clipboard.writeText(pickupCode.code);}catch{setError("کپی خودکار ممکن نیست؛ کد را دستی انتخاب کنید.");}}
  const name=profile?.kind==="customer"?profile.first_name:"دوست قهوه";
  const sv=overview?.savings??null;
