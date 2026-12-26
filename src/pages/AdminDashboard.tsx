@@ -308,7 +308,29 @@ export default function AdminDashboard() {
       setMessage("کافه و حساب مدیر آن ساخته شد.");
       setNewCafe({ name: "", slug: "", managerName: "", email: "", password: "" });
       await load();
-    } catch (caught) { setError(errorMessage(caught, "ساخت کافه انجام نشد.")); }
+    } catch (caught) {
+      const failure = caught as { message?: string; code?: string; details?: string; hint?: string };
+      const raw = [failure?.message, failure?.details].filter(Boolean).join(" | ");
+      const code = failure?.code ?? "";
+      let diagnostic = errorMessage(caught, "");
+      if (!diagnostic && (raw.includes("cafes_slug_key") || raw.includes("duplicate key") && raw.toLowerCase().includes("slug"))) {
+        diagnostic = "این آدرس اختصاصی (Slug) قبلاً برای یک کافه ثبت شده است؛ یک آدرس متفاوت وارد کن.";
+      } else if (!diagnostic && (raw.includes("EMAIL_EXISTS") || raw.includes("users_email") || raw.toLowerCase().includes("email") && (raw.includes("duplicate") || code === "23505"))) {
+        diagnostic = "این ایمیل قبلاً در سیستم حساب کاربری دارد؛ برای مدیر کافه یک ایمیل متفاوت وارد کن.";
+      } else if (!diagnostic && raw.includes("cafes_name_nonempty")) {
+        diagnostic = "نام کافه را وارد کن.";
+      } else if (!diagnostic && (raw.includes("INVALID_SLUG") || raw.includes("cafes_slug_format"))) {
+        diagnostic = "آدرس کافه نامعتبر است؛ فقط حروف انگلیسی کوچک، عدد و خط تیره مجاز است و نباید با خط تیره شروع یا تمام شود.";
+      } else if (!diagnostic && raw.includes("WEAK_PASSWORD")) {
+        diagnostic = "رمز عبور مدیر باید حداقل ۸ کاراکتر باشد.";
+      } else if (!diagnostic && (raw.includes("FORBIDDEN") || code === "42501")) {
+        diagnostic = "حساب فعلی مجوز ساخت کافه ندارد. با حساب ادمین اصلی وارد شو.";
+      } else if (!diagnostic && raw) {
+        diagnostic = `خطای ثبت کافه: ${raw.slice(0, 260)}`;
+      }
+      console.error("admin_create_cafe failed", { code, message: failure?.message, details: failure?.details, hint: failure?.hint });
+      setError(diagnostic || "ساخت کافه انجام نشد؛ جزئیات خطا در کنسول مرورگر ثبت شد.");
+    }
     finally { setBusy(false); }
   }
 
