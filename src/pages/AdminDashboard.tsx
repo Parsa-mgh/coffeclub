@@ -30,7 +30,7 @@ type MenuItem = {
   image_path?: string | null;
 };
 type PlanMenu = { plan_id: string; coffee_id: string };
-type CafeRow = { id: string; name: string; slug: string; is_active: boolean; owner_manager_id: string | null };
+type CafeRow = { id: string; name: string; slug: string; is_active: boolean; owner_manager_id: string | null; address: string | null; description: string | null; image_path: string | null; display_order: number };
 const faToEn = (s: string) =>
   s
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
@@ -57,7 +57,7 @@ export default function AdminDashboard() {
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
   const [cafes, setCafes] = useState<CafeRow[]>([]);
-  const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });
+  const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });\n  const [editingCafe, setEditingCafe] = useState<CafeRow | null>(null);\n  const [cafeForm, setCafeForm] = useState({ address: "", description: "", display_order: "0", is_active: true });\n  const [cafePhoto, setCafePhoto] = useState<File | null>(null);
   const [editing, setEditing] = useState<Customer | null>(null),
     [editForm, setEditForm] = useState({ first: "", last: "", phone: "" }),
     [editPhoto, setEditPhoto] = useState<File | null>(null),
@@ -70,7 +70,7 @@ export default function AdminDashboard() {
       supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").order("price_irr"),
       supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
       supabase.from("plan_menu_items").select("plan_id,coffee_id"),
-      supabase.from("cafes").select("id,name,slug,is_active,owner_manager_id").order("created_at", { ascending: false }),
+      supabase.from("cafes").select("id,name,slug,is_active,owner_manager_id,address,description,image_path,display_order").order("display_order").order("created_at", { ascending: false }),
     ]);
     if (s.error || c.error || p.error || m.error || pm.error || cafeRows.error) {
       setError("بخشی از اطلاعات پنل دریافت نشد.");
@@ -304,6 +304,47 @@ export default function AdminDashboard() {
     finally { setBusy(false); }
   }
 
+  function startCafeEdit(cafe: CafeRow) {
+    setEditingCafe(cafe);
+    setCafeForm({ address: cafe.address ?? "", description: cafe.description ?? "", display_order: String(cafe.display_order ?? 0), is_active: cafe.is_active });
+    setCafePhoto(null);
+  }
+
+  async function saveCafeDetails(e: FormEvent) {
+    e.preventDefault();
+    if (!editingCafe) return;
+    setBusy(true); setError(""); setMessage("");
+    let uploadedPath: string | null = null;
+    try {
+      if (cafePhoto) {
+        if (cafePhoto.size > 5 * 1024 * 1024) throw new Error("حجم تصویر کافه باید کمتر از ۵ مگابایت باشد.");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(cafePhoto.type)) throw new Error("فرمت تصویر باید JPG، PNG یا WebP باشد.");
+        const extension = cafePhoto.type === "image/png" ? "png" : cafePhoto.type === "image/webp" ? "webp" : "jpg";
+        uploadedPath = `${editingCafe.id}/cover-${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("cafe-photos").upload(uploadedPath, cafePhoto, { contentType: cafePhoto.type, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const update = await supabase.from("cafes").update({
+        address: cafeForm.address.trim() || null,
+        description: cafeForm.description.trim() || null,
+        display_order: Math.max(0, Number.parseInt(cafeForm.display_order, 10) || 0),
+        is_active: cafeForm.is_active,
+        ...(uploadedPath ? { image_path: uploadedPath } : {}),
+        updated_at: new Date().toISOString(),
+      }).eq("id", editingCafe.id);
+      if (update.error) throw update.error;
+      if (uploadedPath && editingCafe.image_path) {
+        await supabase.storage.from("cafe-photos").remove([editingCafe.image_path]);
+      }
+      setMessage("اطلاعات کافه با موفقیت به‌روزرسانی شد.");
+      setEditingCafe(null); setCafePhoto(null);
+      await load();
+    } catch (caught) {
+      if (uploadedPath) await supabase.storage.from("cafe-photos").remove([uploadedPath]);
+      setError(errorMessage(caught, "ذخیره اطلاعات کافه انجام نشد."));
+    } finally { setBusy(false); }
+  }
+
   return (
     <main dir="rtl" className="min-h-screen bg-cream-50">
       <header className="sticky top-0 z-10 border-b border-brown-100 bg-brown-800 text-white">
@@ -407,11 +448,27 @@ export default function AdminDashboard() {
               <button disabled={busy} className="rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50 sm:col-span-2">ایجاد کافه و مدیر</button>
             </form>
             <div className="mt-5 border-t border-brown-100 pt-4">
-              <h3 className="mb-2 font-bold">کافه‌های ثبت‌شده</h3>
-              <div className="divide-y divide-brown-100">
-                {cafes.map((cafe) => <div key={cafe.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-bold">{cafe.name}</p><p dir="ltr" className="text-xs text-brown-400">{cafe.slug}</p></div><span className="text-xs text-brown-500">{cafe.owner_manager_id ? "مدیر اختصاص داده شده" : "بدون مدیر"}</span></div>)}
+              <h3 className="mb-2 font-bold">اطلاعات نمایشی کافه‌ها در صفحه اصلی</h3>
+              <p className="mb-4 text-xs leading-6 text-brown-400">عکس، نشانی، توضیحات، ترتیب نمایش و وضعیت انتشار هر کافه را از اینجا مدیریت کن. فقط کافه‌های فعال به مشتری نمایش داده می‌شوند.</p>
+              <div className="space-y-3">
+                {cafes.map((cafe) => <div key={cafe.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-cream-50 p-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {cafe.image_path ? <img src={supabase.storage.from("cafe-photos").getPublicUrl(cafe.image_path).data.publicUrl} alt={cafe.name} className="h-14 w-16 rounded-xl object-cover"/> : <div className="grid h-14 w-16 place-items-center rounded-xl bg-brown-100 text-brown-500"><Coffee size={22}/></div>}
+                    <div className="min-w-0"><p className="font-bold">{cafe.name}</p><p className="text-xs text-brown-400">{cafe.address || "نشانی ثبت نشده"} · {cafe.owner_manager_id ? "مدیر دارد" : "بدون مدیر"}</p><p dir="ltr" className="text-[11px] text-brown-400">{cafe.slug}</p></div>
+                  </div>
+                  <div className="flex items-center gap-2"><span className={`text-xs ${cafe.is_active ? "text-success-600" : "text-brown-400"}`}>{cafe.is_active ? "نمایش فعال" : "پنهان"}</span><button type="button" onClick={() => startCafeEdit(cafe)} className="rounded-xl border border-brown-200 bg-white px-3 py-2 text-xs font-bold"><Pencil size={14} className="ml-1 inline"/>ویرایش اطلاعات</button></div>
+                </div>)}
                 {cafes.length === 0 && <p className="py-3 text-sm text-brown-400">هنوز کافه‌ای ثبت نشده است.</p>}
               </div>
+              {editingCafe && <form onSubmit={saveCafeDetails} className="mt-4 grid gap-3 rounded-2xl border border-brown-200 p-4">
+                <div className="flex items-center justify-between"><h4 className="font-black">ویرایش {editingCafe.name}</h4><button type="button" onClick={() => setEditingCafe(null)} className="text-xs text-brown-400">بستن</button></div>
+                <label className="text-sm font-semibold">آدرس کامل کافه<textarea rows={2} value={cafeForm.address} onChange={e => setCafeForm({ ...cafeForm, address: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+                <label className="text-sm font-semibold">معرفی کوتاه کافه<textarea rows={3} value={cafeForm.description} onChange={e => setCafeForm({ ...cafeForm, description: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+                <label className="text-sm font-semibold">عکس کاور (JPG/PNG/WebP، حداکثر ۵ مگابایت)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setCafePhoto(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm"/></label>
+                <label className="text-sm font-semibold">ترتیب نمایش<input type="number" min="0" value={cafeForm.display_order} onChange={e => setCafeForm({ ...cafeForm, display_order: e.target.value })} className="mt-1 w-full rounded-xl border border-brown-200 bg-cream-50 p-3"/></label>
+                <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={cafeForm.is_active} onChange={e => setCafeForm({ ...cafeForm, is_active: e.target.checked })}/> نمایش کافه در صفحه اصلی</label>
+                <button disabled={busy} className="rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">{busy ? "در حال ذخیره…" : "ذخیره اطلاعات کافه"}</button>
+              </form>}
             </div>
           </div>}
         </section>
