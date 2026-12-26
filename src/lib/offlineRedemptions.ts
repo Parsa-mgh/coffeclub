@@ -1,5 +1,6 @@
 export type OfflineRedemption = {
   id: string;
+  operator_id: string;
   phone: string;
   coffee_id: string;
   coffee_name: string;
