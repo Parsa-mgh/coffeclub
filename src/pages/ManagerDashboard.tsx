@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Coffee, LogOut, Users, Wallet, CheckCircle2, Search, RefreshCw, Pencil, TrendingUp, UserPlus, CalendarClock, Target, Sparkles, BarChart3, Flame } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import OfflineRedemptionReview from "../components/OfflineRedemptionReview";
 import { supabase, formatMoney, formatDate, errorMessage, normalizePhone } from "../lib/supabase";
 type Customer = {
   id: string;
