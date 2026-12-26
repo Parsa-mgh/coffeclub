@@ -105,7 +105,7 @@ export default function LoginPage() {
             {busy && <Loader2 size={18} className="animate-spin" />}ورود امن
           </button>
           <button type="button" onClick={() => void requestPasswordReset()} disabled={resetBusy} className="w-full py-2 text-sm font-semibold text-brown-600 underline disabled:opacity-50">
-            {"فراموشی رمز"}
+            {"فراموشی رمز عبور"}
           </button>
         </form>
         <p className="mt-5 text-center text-xs leading-6 text-brown-400">ثبت‌نام و فعال‌سازی اشتراک در محل کافه انجام می‌شود.</p>
