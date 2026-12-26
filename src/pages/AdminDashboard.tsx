@@ -444,9 +444,20 @@ export default function AdminDashboard() {
             <div><h2 className="text-lg font-black">پرتفوی کافه‌ها</h2><p className="mt-1 text-xs text-brown-400">نمای کلی قراردادها و عملکرد هر کافه در ۳۰ روز اخیر</p></div>
             <div className="rounded-xl bg-cream-50 px-4 py-2 text-sm font-bold">{businessOverview.length.toLocaleString("fa-IR")} کافه ثبت‌شده</div>
           </div>
+          <p className="mt-2 text-xs leading-6 text-brown-400">وضعیت فعال/غیرفعال در حال حاضر وضعیت نمایش کافه در سامانه است؛ اطلاعات حقوقی قرارداد، تاریخ شروع/پایان و مبلغ قرارداد هنوز در دیتابیس ثبت نمی‌شود.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { label: "مشتریان کل", value: businessOverview.reduce((sum, cafe) => sum + Number(cafe.customers_total || 0), 0) },
+              { label: "اپراتور فعال", value: businessOverview.reduce((sum, cafe) => sum + Number(cafe.operators_active || 0), 0) },
+              { label: "اشتراک فعال", value: businessOverview.reduce((sum, cafe) => sum + Number(cafe.active_subscriptions || 0), 0) },
+              { label: "پلن فعال", value: businessOverview.reduce((sum, cafe) => sum + Number(cafe.plans_active || 0), 0) },
+              { label: "فروش کل ۳۰ روز", value: formatMoney(businessOverview.reduce((sum, cafe) => sum + Number(cafe.revenue_30d_irr || 0), 0) / 10) },
+              { label: "تحویل کل ۳۰ روز", value: businessOverview.reduce((sum, cafe) => sum + Number(cafe.redemptions_30d || 0), 0) },
+            ].map(metric => <div key={metric.label} className="rounded-2xl bg-cream-50 p-3"><p className="text-xs text-brown-400">{metric.label}</p><b className="mt-1 block text-lg">{typeof metric.value === "number" ? metric.value.toLocaleString("fa-IR") : metric.value}</b></div>)}
+          </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {businessOverview.map((cafe) => <button type="button" key={cafe.id} onClick={() => setSelectedCafeId(cafe.id)} className={`rounded-2xl border p-4 text-right transition ${selectedCafeId === cafe.id ? "border-brown-700 bg-cream-100 ring-2 ring-brown-200" : "border-brown-100 bg-cream-50 hover:border-brown-300"}`}>
-              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-black">{cafe.name}</p><p className="mt-1 text-xs text-brown-400">{cafe.manager_name || "مدیر تعیین نشده"} · {cafe.slug}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${cafe.is_active ? "bg-success-500/10 text-success-600" : "bg-brown-200 text-brown-500"}`}>{cafe.is_active ? "فعال" : "غیرفعال"}</span></div>
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-black">{cafe.name}</p><p className="mt-1 text-xs text-brown-400">{cafe.manager_name || "مدیر تعیین نشده"} · {cafe.slug}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${cafe.is_active ? "bg-success-500/10 text-success-600" : "bg-brown-200 text-brown-500"}`}>{cafe.is_active ? "نمایش فعال" : "نمایش غیرفعال"}</span></div>
               <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl bg-white p-2"><span className="text-brown-400">مشتری</span><b className="mt-1 block text-base">{Number(cafe.customers_total || 0).toLocaleString("fa-IR")}</b></div>
                 <div className="rounded-xl bg-white p-2"><span className="text-brown-400">اپراتور فعال / کل</span><b className="mt-1 block text-base">{Number(cafe.operators_active || 0).toLocaleString("fa-IR")} / {Number(cafe.operators_total || 0).toLocaleString("fa-IR")}</b></div>
