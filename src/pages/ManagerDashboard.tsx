@@ -117,23 +117,26 @@ export default function AdminDashboard() {
     setBusy(true);
     setError("");
     setMessage("");
+    let uploadedPath: string | null = null;
     try {
-      if (!photo) throw new Error("PHOTO_REQUIRED");
-      if (photo.size > 1024 * 1024) throw new Error("حجم عکس باید کمتر از یک مگابایت باشد.");
-      if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw new Error("فرمت عکس باید JPG، PNG یا WebP باشد.");
-      const phone = normalizePhone(newCustomer.phone),
-        path = `${phone}/${crypto.randomUUID()}.${photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : "jpg"}`;
-      const { error: uploadError } = await supabase.storage.from("customer-photos").upload(path, photo, { contentType: photo.type, upsert: false });
-      if (uploadError) throw uploadError;
+      const phone = normalizePhone(newCustomer.phone);
+      if (photo) {
+        if (photo.size > 1024 * 1024) throw new Error("حجم عکس باید کمتر از یک مگابایت باشد.");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw new Error("فرمت عکس باید JPG، PNG یا WebP باشد.");
+        const extension = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : "jpg";
+        uploadedPath = `${phone}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("customer-photos").upload(uploadedPath, photo, { contentType: photo.type, upsert: false });
+        if (uploadError) throw uploadError;
+      }
       const { error: provisionError } = await supabase.rpc("create_customer", {
         p_phone: phone,
         p_first_name: newCustomer.first.trim(),
         p_last_name: newCustomer.last.trim(),
         p_password: newCustomer.password,
-        p_photo_path: path,
+        p_photo_path: uploadedPath,
       });
       if (provisionError) {
-        await supabase.storage.from("customer-photos").remove([path]);
+        if (uploadedPath) await supabase.storage.from("customer-photos").remove([uploadedPath]);
         throw provisionError;
       }
       setMessage("مشتری با موفقیت ثبت شد. حالا می‌توانی اشتراکش را فعال کنی.");
@@ -141,6 +144,7 @@ export default function AdminDashboard() {
       setPhoto(null);
       await load();
     } catch (e) {
+      if (uploadedPath) await supabase.storage.from("customer-photos").remove([uploadedPath]);
       setError(errorMessage(e, "ثبت مشتری انجام نشد."));
     } finally {
       setBusy(false);
@@ -437,8 +441,8 @@ export default function AdminDashboard() {
                 />
               </label>
               <label className="text-sm font-semibold sm:col-span-2">
-                عکس مشتری (JPG/PNG/WebP، حداکثر ۱ مگابایت)
-                <input required type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" />
+                عکس مشتری (اختیاری، JPG/PNG/WebP، حداکثر ۱ مگابایت)
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" />
               </label>
               <button disabled={busy} className="rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50 sm:col-span-2">
                 {busy ? "در حال ثبت…" : "ثبت مشتری"}
