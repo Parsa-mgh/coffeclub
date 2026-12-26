@@ -57,7 +57,8 @@ export default function AdminDashboard() {
   const [newCustomer, setNewCustomer] = useState({ phone: "", first: "", last: "", password: "" }),
     [photo, setPhoto] = useState<File | null>(null);
   const [cafes, setCafes] = useState<CafeRow[]>([]);
-  const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });\n  const [editingCafe, setEditingCafe] = useState<CafeRow | null>(null);\n  const [cafeForm, setCafeForm] = useState({ address: "", description: "", display_order: "0", is_active: true });\n  const [cafePhoto, setCafePhoto] = useState<File | null>(null);
+  const [newCafe, setNewCafe] = useState({ name: "", slug: "", managerName: "", email: "", password: "" });
+  const [editingCafe, setEditingCafe] = useState<CafeRow | null>(null);\n  const [cafeForm, setCafeForm] = useState({ address: "", description: "", display_order: "0", is_active: true });\n  const [cafePhoto, setCafePhoto] = useState<File | null>(null);
   const [editing, setEditing] = useState<Customer | null>(null),
     [editForm, setEditForm] = useState({ first: "", last: "", phone: "" }),
     [editPhoto, setEditPhoto] = useState<File | null>(null),
