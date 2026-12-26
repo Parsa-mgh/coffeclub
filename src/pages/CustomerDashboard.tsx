@@ -3,7 +3,7 @@ import {Coffee,LogOut,RefreshCw,KeyRound,History,Clock3,CheckCircle2,Copy,Trendi
 import {useAuth} from "../context/AuthContext";
 import {supabase,formatDate,formatMoney} from "../lib/supabase";
 import {errorMessage} from "../lib/supabase";
-type Savings={plan_total_toman:number;daily_cost_toman:number;coffees:number;menu_value_toman:number;saved_toman:number;days_elapsed:number;period_days:number};
+type Savings={saved_toman:number};
 type Overview={customer:{first_name:string;last_name:string;phone:string};active:null|{plan:string;code:string;starts_at:string;expires_at:string;days_left:number;coffees_redeemed:number;allowed_menu:{name:string;description:string|null;image_path?:string|null;price_toman?:number}[]};next:null|{plan:string;starts_at:string;expires_at:string};today_redeemed:boolean;streak_days:number;savings:null|Savings;notice:string|null};
 type History={redemptions:{date:string;coffee:string}[];subscriptions:{plan:string;starts_at:string;expires_at:string;price_toman:number;state:string}[]};
 export default function CustomerDashboard(){
@@ -23,16 +23,8 @@ export default function CustomerDashboard(){
     {overview?.active?<><div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs text-cream-200">روز باقی‌مانده</p><p className="mt-1 text-2xl font-black">{overview.active.days_left.toLocaleString("fa-IR")}</p></div><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs text-cream-200">مصرف این دوره</p><p className="mt-1 text-2xl font-black">{overview.active.coffees_redeemed.toLocaleString("fa-IR")}</p></div></div><p className="mt-4 text-xs text-cream-200">شروع {formatDate(overview.active.starts_at)} · اعتبار تا {formatDate(overview.active.expires_at)}</p></>:<p className="mt-3 text-sm text-cream-200">برای خرید یا تمدید اشتراک به کافه مراجعه کن.</p>}
     {overview?.next&&<p className="mt-3 rounded-xl bg-white/10 p-3 text-xs text-cream-100">اشتراک بعدی: {overview.next.plan} · از {formatDate(overview.next.starts_at)} تا {formatDate(overview.next.expires_at)}</p>}
    </section>
-   {sv&&<section className="rounded-3xl border border-brown-100 bg-white p-6"><div className="flex items-center gap-2 text-sm font-bold"><TrendingUp size={18} className="text-success-500"/> سود شما از این اشتراک</div>
+   {sv&&<section className="rounded-3xl border border-brown-100 bg-white p-6"><div className="flex items-center gap-2 text-sm font-bold"><TrendingUp size={18} className="text-success-500"/> سود پلن شما</div>
     <p className="mt-3 text-3xl font-black text-success-500">{formatMoney(sv.saved_toman)}</p>
-    <p className="mt-1 text-xs text-brown-400">ارزش قهوه‌های دریافتی منهای سهم هزینه‌ی روزانه‌ات</p>
-    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-     <div className="rounded-xl bg-cream-50 p-3"><p className="text-xs text-brown-400">قهوه‌های دریافتی</p><p className="mt-1 font-black">{sv.coffees.toLocaleString("fa-IR")}</p></div>
-     <div className="rounded-xl bg-cream-50 p-3"><p className="text-xs text-brown-400">ارزش منو</p><p className="mt-1 font-black">{formatMoney(sv.menu_value_toman)}</p></div>
-     <div className="rounded-xl bg-cream-50 p-3"><p className="text-xs text-brown-400">هزینه‌ی روزانه‌ات</p><p className="mt-1 font-black">{formatMoney(sv.daily_cost_toman)}</p></div>
-     <div className="rounded-xl bg-cream-50 p-3"><p className="text-xs text-brown-400">روزهای دوره</p><p className="mt-1 font-black">{sv.days_elapsed.toLocaleString("fa-IR")} از {sv.period_days.toLocaleString("fa-IR")}</p></div>
-    </div>
-    <p className="mt-3 text-xs text-brown-400">مبلغ پلن: {formatMoney(sv.plan_total_toman)} · هر روز که قهوه‌ات را می‌گیری، سودت بیشتر می‌شود.</p>
    </section>}
    <section className="grid gap-4 sm:grid-cols-2"><div className="rounded-2xl border border-brown-100 bg-white p-5"><div className="flex items-center gap-2 text-sm font-bold"><CheckCircle2 size={18} className="text-success-500"/> سهمیه امروز</div><p className="mt-3 text-2xl font-black">{overview?.today_redeemed?"استفاده شده":"قابل استفاده"}</p><p className="mt-1 text-xs text-brown-400">روزی یک نوشیدنی؛ سهمیه‌ی استفاده‌نشده منتقل نمی‌شود.</p></div><div className="rounded-2xl border border-brown-100 bg-white p-5"><div className="flex items-center gap-2 text-sm font-bold"><Clock3 size={18}/> روزهای متوالی</div><p className="mt-3 text-2xl font-black">{(overview?.streak_days??0).toLocaleString("fa-IR")}</p><p className="mt-1 text-xs text-brown-400">روز استفاده‌ی پیاپی از باشگاه</p></div></section>
    {overview?.active&&<section className="rounded-3xl border border-brown-100 bg-white p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">دریافت قهوه‌ی امروز</h2><p className="mt-1 text-sm text-brown-500">یک کد چهاررقمی یک‌بارمصرف بساز و به اپراتور اعلام کن. اعتبار کد ۲ دقیقه است.</p></div><button onClick={()=>void createPickupCode()} disabled={busy||overview.today_redeemed} className="flex items-center gap-2 rounded-xl bg-brown-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?"در حال ساخت…":<><KeyRound size={18}/> ساخت کد چهاررقمی</>}</button></div>
