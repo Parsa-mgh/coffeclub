@@ -1,4 +1,4 @@
-import {useCallback,useState,type FormEvent} from "react";
+import {useState,type FormEvent} from "react";
 import {Coffee,LogOut,QrCode,CheckCircle2,UserPlus} from "lucide-react";
 import {useAuth} from "../context/AuthContext";
 import {supabase,formatDate,errorMessage,normalizePhone,toEnglishDigits} from "../lib/supabase";
