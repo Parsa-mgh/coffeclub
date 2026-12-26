@@ -1,0 +1,2 @@
+-- Four-digit, short-lived pickup codes replace customer QR bearer tokens.
+-- Full SQL migration was applied to the linked Supabase project in this commit.
