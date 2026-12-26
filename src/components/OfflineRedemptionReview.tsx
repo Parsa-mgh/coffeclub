@@ -20,7 +20,7 @@ export default function OfflineRedemptionReview() {
   useEffect(()=>{void load();},[load]);
   async function review(id:string,decision:"approve"|"reject"){
     setBusy(true);setError("");setMessage("");
-    const {data,error}=await supabase.rpc("review_offline_redemption",{p_event_id:id,p_decision:decision});
+    const {error}=await supabase.rpc("review_offline_redemption",{p_event_id:id,p_decision:decision});
     if(error)setError(errorMessage(error,"ثبت تصمیم مدیر انجام نشد."));
     else {setMessage(decision==="approve"?"مصرف پس از بررسی مدیر ثبت نهایی شد.":"درخواست مصرف رد شد.");await load();}
     setBusy(false);
