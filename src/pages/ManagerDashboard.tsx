@@ -442,15 +442,15 @@ export default function AdminDashboard() {
               </div>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4 sm:grid-cols-4">
-              <div><p className="text-xs text-cream-200">فروش امروز</p><b className="mt-1 block text-lg">{formatMoney(insights.revenue_today_irr / 10)}</b></div>
+              <div><p className="text-xs text-cream-200">اپراتور فعال</p><b className="mt-1 block text-lg">{insights.operator_activity.filter((operator) => operator.is_active).length.toLocaleString("fa-IR")}</b></div>
               <div><p className="text-xs text-cream-200">تعداد پرداخت‌ها</p><b className="mt-1 block text-lg">{insights.payments_30d.toLocaleString("fa-IR")}</b></div>
               <div><p className="text-xs text-cream-200">میانگین هر پرداخت</p><b className="mt-1 block text-lg">{formatMoney(insights.average_payment_irr / 10)}</b></div>
-              <div><p className="text-xs text-cream-200">مشتری جدید</p><b className="mt-1 block text-lg">{insights.new_customers_30d.toLocaleString("fa-IR")}</b></div>
+              <div><p className="text-xs text-cream-200">مشتری با خرید تکراری</p><b className="mt-1 block text-lg">{insights.repeat_customers_30d.toLocaleString("fa-IR")}</b></div>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
-              { label: "اشتراک فعال", value: insights.active_subscriptions, detail: "مشتری دارای اشتراک معتبر", icon: Users },
+              { label: "مشتری جدید", value: insights.new_customers_30d, detail: "ثبت‌نام در ۳۰ روز اخیر", icon: UserPlus },
               { label: "تحویل نوشیدنی", value: insights.redemptions_30d, detail: "در ۳۰ روز اخیر", icon: Coffee },
               { label: "نرخ استفاده از سهمیه", value: insights.usage_rate === null ? "—" : `${(insights.usage_rate * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`, detail: "تحویل به ازای روزهای اشتراک", icon: Target },
               { label: "در آستانه تمدید", value: insights.expiring_7d, detail: "انقضا در ۷ روز آینده", icon: CalendarClock },
@@ -481,7 +481,7 @@ export default function AdminDashboard() {
                 const maxCount = Math.max(1,...insights.top_coffees.map((item) => item.count));
                 return <div key={coffee.name}><div className="mb-1 flex justify-between gap-2 text-sm"><span className="font-semibold">{index === 0 ? "★ " : ""}{coffee.name}</span><b>{coffee.count.toLocaleString("fa-IR")}</b></div><div className="h-2 overflow-hidden rounded-full bg-cream-100"><div className="h-full rounded-full bg-brown-600" style={{width:`${coffee.count/maxCount*100}%`}}/></div></div>;
               })}{insights.top_coffees.length === 0 && <p className="py-6 text-center text-sm text-brown-400">هنوز تحویلی در این بازه ثبت نشده است.</p>}</div>
-              <div className="mt-5 border-t border-brown-100 pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-black">مشتریان با خرید تکراری</h3><b className="text-lg">{insights.repeat_customers_30d.toLocaleString("fa-IR")}</b></div><p className="mt-1 text-[11px] text-brown-400">مشتریانی که در این دوره بیش از یک بار اشتراک خریده‌اند</p></div>
+
             </div>
           </div>
           <div className="rounded-3xl border border-brown-100 bg-white p-5">
