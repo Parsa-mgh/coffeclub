@@ -733,6 +733,7 @@ export default function AdminDashboard() {
             {menuItems.length === 0 && <p className="rounded-xl bg-cream-50 p-5 text-center text-sm text-brown-400">هنوز نوشیدنی‌ای در منو ثبت نشده است.</p>}
           </div>
         </section>
+        <OfflineRedemptionReview />
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
           <h2 className="mb-3 text-lg font-black">نزدیک به انقضا</h2>
           {summary?.expiring_soon?.length ? (
