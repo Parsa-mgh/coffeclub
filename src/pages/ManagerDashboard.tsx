@@ -44,6 +44,7 @@ export default function AdminDashboard() {
     [menuItems, setMenuItems] = useState<MenuItem[]>([]),
     [planMenu, setPlanMenu] = useState<PlanMenu[]>([]),
     [newCoffee, setNewCoffee] = useState({ name: "", description: "", price: "" }),
+    [newPlan, setNewPlan] = useState({ name: "", description: "", price: "", duration: "1" }),
     [newCoffeeImage, setNewCoffeeImage] = useState<File | null>(null),
     [priceDraft, setPriceDraft] = useState<Record<string, string>>({}),
     [query, setQuery] = useState(""),
@@ -271,6 +272,37 @@ export default function AdminDashboard() {
     if (error) setError(errorMessage(error, "تغییر وضعیت پلن انجام نشد."));
     else { setMessage(`وضعیت پلن «${planItem.name}» تغییر کرد.`); await load(); }
     setBusy(false);
+  }
+  async function createPlan(e: FormEvent) {
+    e.preventDefault();
+    const name = newPlan.name.trim();
+    const rawPrice = faToEn(newPlan.price);
+    const priceToman = Number(rawPrice);
+    const durationMonths = Number(faToEn(newPlan.duration));
+    if (!name) { setError("نام پلن را وارد کن."); return; }
+    if (!rawPrice || !Number.isFinite(priceToman) || priceToman < 0) { setError("قیمت پلن را به تومان و به‌صورت عدد معتبر وارد کن."); return; }
+    if (!Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 36) { setError("مدت پلن باید بین ۱ تا ۳۶ ماه باشد."); return; }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const code = `PLAN_${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+      const { error } = await supabase.from("subscription_plans").insert({
+        code,
+        name,
+        description: newPlan.description.trim() || null,
+        price_irr: Math.round(priceToman) * 10,
+        duration_months: durationMonths,
+        daily_quota: 1,
+        is_active: true,
+      });
+      if (error) throw error;
+      setNewPlan({ name: "", description: "", price: "", duration: "1" });
+      setMessage(`پلن «${name}» ساخته شد. حالا نوشیدنی‌های مجازش را از بخش منو انتخاب کن.`);
+      await load();
+    } catch (caught) {
+      setError(errorMessage(caught, "ساخت پلن جدید انجام نشد."));
+    } finally {
+      setBusy(false);
+    }
   }
   async function toggleCoffee(item: MenuItem) {
     setBusy(true);
@@ -513,6 +545,25 @@ export default function AdminDashboard() {
               </div>
             ))}
           </div>
+          <form onSubmit={createPlan} className="mt-5 rounded-2xl border border-brown-100 bg-cream-50 p-4">
+            <h3 className="mb-3 font-black">تعریف پلن جدید</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">نام پلن
+                <input required maxLength={60} value={newPlan.name} onChange={(e) => setNewPlan({ ...newPlan, name: e.target.value })} placeholder="مثلاً پلن دانشجویی" className="mt-1 w-full rounded-xl border border-brown-200 bg-white p-3"/>
+              </label>
+              <label className="text-sm font-semibold">قیمت (تومان)
+                <input required value={newPlan.price} onChange={(e) => setNewPlan({ ...newPlan, price: e.target.value })} inputMode="numeric" dir="ltr" placeholder="مثلاً ۸۵۰۰۰۰" className="mt-1 w-full rounded-xl border border-brown-200 bg-white p-3"/>
+              </label>
+              <label className="text-sm font-semibold">مدت اعتبار (ماه)
+                <input required type="number" min="1" max="36" step="1" value={newPlan.duration} onChange={(e) => setNewPlan({ ...newPlan, duration: e.target.value })} inputMode="numeric" className="mt-1 w-full rounded-xl border border-brown-200 bg-white p-3"/>
+              </label>
+              <label className="text-sm font-semibold">توضیحات (اختیاری)
+                <input maxLength={240} value={newPlan.description} onChange={(e) => setNewPlan({ ...newPlan, description: e.target.value })} placeholder="توضیح کوتاه درباره پلن" className="mt-1 w-full rounded-xl border border-brown-200 bg-white p-3"/>
+              </label>
+            </div>
+            <p className="mt-3 text-xs text-brown-500">سهمیه هر پلن: روزانه ۱ نوشیدنی. کد پلن به‌صورت خودکار ساخته می‌شود.</p>
+            <button disabled={busy} className="mt-3 w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">{busy ? "در حال ذخیره…" : "ساخت پلن جدید"}</button>
+          </form>
         </section>
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
