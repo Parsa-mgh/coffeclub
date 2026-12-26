@@ -21,7 +21,6 @@ export default function LoginPage() {
       if (!alive) return;
       const options = (data ?? []) as CafeOption[];
       setCafes(options);
-      if (options.length === 1) setCafeId(options[0].id);
     });
     return () => { alive = false; };
   }, []);
@@ -106,7 +105,7 @@ export default function LoginPage() {
             {busy && <Loader2 size={18} className="animate-spin" />}ورود امن
           </button>
           <button type="button" onClick={() => void requestPasswordReset()} disabled={resetBusy} className="w-full py-2 text-sm font-semibold text-brown-600 underline disabled:opacity-50">
-            {resetBusy ? "در حال ارسال لینک..." : "بازیابی رمز عبور کارکنان"}
+            {"فراموشی رمز"}
           </button>
         </form>
         <p className="mt-5 text-center text-xs leading-6 text-brown-400">ثبت‌نام و فعال‌سازی اشتراک در محل کافه انجام می‌شود.</p>
