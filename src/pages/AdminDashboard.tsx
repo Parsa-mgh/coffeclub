@@ -288,7 +288,12 @@ export default function AdminDashboard() {
     const exists = planMenu.some((x) => x.plan_id === planId && x.coffee_id === coffeeId);
     const result = exists ? await supabase.from("plan_menu_items").delete().eq("plan_id", planId).eq("coffee_id", coffeeId) : await supabase.from("plan_menu_items").insert({ plan_id: planId, coffee_id: coffeeId });
     if (result.error) setError(errorMessage(result.error, "تغییر منوی مجاز پلن انجام نشد."));
-    else await load();
+    else {
+      const drink = menuItems.find((item) => item.id === coffeeId);
+      const selectedPlan = plans.find((item) => item.id === planId);
+      setMessage(`${drink?.name ?? "نوشیدنی"} ${exists ? "از" : "به"} پلن ${selectedPlan?.name ?? ""} ${exists ? "حذف شد" : "اضافه شد"}.`);
+      await load();
+    }
     setBusy(false);
   }
   async function createCafe(e: FormEvent) {
@@ -560,77 +565,50 @@ export default function AdminDashboard() {
               افزودن نوشیدنی
             </button>
           </form>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead>
-                <tr className="border-b border-brown-100 text-right text-xs text-brown-400">
-                  <th className="p-3">نوشیدنی و عکس</th>
-                  <th className="p-3">قیمت (تومان)</th>
-                  <th className="p-3">وضعیت</th>
-                  {plans.map((p) => (
-                    <th key={p.id} className="p-3">
-                      {p.name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {menuItems.map((item) => (
-                  <tr key={item.id} className="border-b border-brown-50">
-                    <td className="p-3">
-                      {item.image_path && <img src={supabase.storage.from("coffee-menu").getPublicUrl(item.image_path).data.publicUrl} alt={item.name} className="mb-2 h-16 w-16 rounded-xl object-cover"/>}
-                      <b>{item.name}</b>
-                      <label className="mt-2 block text-xs text-brown-500">تغییر عکس<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadCoffeeImage(item, e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs"/></label>
-                      {item.description && <p className="mt-1 text-xs text-brown-400">{item.description}</p>}
-                    </td>
-                    <td className="p-3">
-                      <div className="flex items-center gap-2">
-                        <input
-                          value={priceDraft[item.id] ?? String(Math.round((item.price_irr ?? 0) / 10))}
-                          onChange={(e) => setPriceDraft({ ...priceDraft, [item.id]: e.target.value })}
-                          inputMode="numeric"
-                          dir="ltr"
-                          aria-label={`قیمت ${item.name}`}
-                          className="w-28 rounded-lg border border-brown-200 bg-cream-50 px-2 py-1 text-sm"
-                        />
-                        <button onClick={() => void savePrice(item)} disabled={busy} className="rounded-lg bg-brown-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
-                          ذخیره
-                        </button>
-                      </div>
-                    </td>
-                    <td className="p-3">
-                      <button
-                        onClick={() => void toggleCoffee(item)}
-                        disabled={busy}
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${item.is_available ? "bg-success-500/10 text-success-500" : "bg-brown-100 text-brown-500"}`}
-                      >
-                        {item.is_available ? "فعال" : "غیرفعال"}
-                      </button>
-                      <button onClick={() => void removeCoffee(item)} disabled={busy || !item.is_available} title="حذف از منوی قابل ارائه" className="mr-2 rounded-full bg-error-500/10 px-3 py-1 text-xs font-bold text-error-500 disabled:opacity-40">حذف از منو</button>
-                    </td>
-                    {plans.map((p) => (
-                      <td key={p.id} className="p-3">
-                        <input
-                          type="checkbox"
-                          aria-label={`مجاز برای ${p.name}`}
-                          checked={planMenu.some((x) => x.plan_id === p.id && x.coffee_id === item.id)}
-                          disabled={busy || !item.is_available}
-                          onChange={() => void togglePlanCoffee(p.id, item.id)}
-                          className="h-4 w-4 accent-brown-700"
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-                {menuItems.length === 0 && (
-                  <tr>
-                    <td colSpan={3 + plans.length} className="p-5 text-center text-brown-400">
-                      نوشیدنی‌ای در منو ثبت نشده است.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="mt-4 grid gap-3">
+            {menuItems.map((item) => (
+              <article key={item.id} className="rounded-2xl border border-brown-100 bg-cream-50 p-4">
+                <div className="flex flex-wrap items-start gap-3">
+                  {item.image_path ? <img src={supabase.storage.from("coffee-menu").getPublicUrl(item.image_path).data.publicUrl} alt={item.name} className="h-20 w-20 rounded-xl object-cover"/> : <div className="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-brown-100 text-brown-400"><Coffee size={25}/></div>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <b className="text-base">{item.name}</b>
+                      <span className="text-sm text-brown-500">{formatMoney(item.price_irr / 10)}</span>
+                    </div>
+                    {item.description && <p className="mt-1 text-xs text-brown-400">{item.description}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => void toggleCoffee(item)} disabled={busy} className={`rounded-full px-3 py-1 text-xs font-bold ${item.is_available ? "bg-success-500/10 text-success-600" : "bg-brown-200 text-brown-600"}`}>{item.is_available ? "فعال" : "غیرفعال"}</button>
+                      <button type="button" onClick={() => void removeCoffee(item)} disabled={busy || !item.is_available} className="rounded-full bg-error-500/10 px-3 py-1 text-xs font-bold text-error-500 disabled:opacity-40">حذف از منو</button>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-3 grid gap-3 border-t border-brown-200 pt-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold text-brown-500">تغییر عکس نوشیدنی
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadCoffeeImage(item, e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs"/>
+                  </label>
+                  <label className="text-xs font-semibold text-brown-500">قیمت (تومان)
+                    <span className="mt-1 flex gap-2">
+                      <input value={priceDraft[item.id] ?? String(Math.round((item.price_irr ?? 0) / 10))} onChange={(e) => setPriceDraft({ ...priceDraft, [item.id]: e.target.value })} inputMode="numeric" dir="ltr" aria-label={`قیمت ${item.name}`} className="min-w-0 flex-1 rounded-lg border border-brown-200 bg-white px-2 py-2 text-sm"/>
+                      <button type="button" onClick={() => void savePrice(item)} disabled={busy} className="rounded-lg bg-brown-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">ذخیره</button>
+                    </span>
+                  </label>
+                </div>
+                <div className="mt-3 border-t border-brown-200 pt-3">
+                  <p className="mb-2 text-sm font-black">این نوشیدنی در کدام پلن‌ها مجاز است؟</p>
+                  {plans.length ? <div className="flex flex-wrap gap-2">
+                    {plans.map((p) => {
+                      const allowed = planMenu.some((x) => x.plan_id === p.id && x.coffee_id === item.id);
+                      return <label key={p.id} className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${allowed ? "border-brown-700 bg-brown-100 text-brown-800" : "border-brown-200 bg-white text-brown-500"} ${!item.is_available ? "opacity-50" : ""}`}>
+                        <input type="checkbox" checked={allowed} disabled={busy || !item.is_available} onChange={() => void togglePlanCoffee(p.id, item.id)} className="h-4 w-4 accent-brown-700"/>
+                        {p.name}
+                        {allowed && <span className="text-[10px] text-success-600">مجاز</span>}
+                      </label>;
+                    })}
+                  </div> : <p className="text-xs text-brown-400">ابتدا یک پلن بساز.</p>}
+                </div>
+              </article>
+            ))}
+            {menuItems.length === 0 && <p className="rounded-xl bg-cream-50 p-5 text-center text-sm text-brown-400">هنوز نوشیدنی‌ای در منو ثبت نشده است.</p>}
           </div>
         </section>
         <section className="rounded-3xl border border-brown-100 bg-white p-5">
