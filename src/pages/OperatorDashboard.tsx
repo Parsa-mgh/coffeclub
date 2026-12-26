@@ -1,26 +1,23 @@
 import {useCallback,useState,type FormEvent} from "react";
-import {Coffee,LogOut,Search,QrCode,CheckCircle2,History,RefreshCw,UserPlus} from "lucide-react";
+import {Coffee,LogOut,QrCode,CheckCircle2,UserPlus} from "lucide-react";
 import {useAuth} from "../context/AuthContext";
-import {supabase,formatDate,errorMessage,normalizePhone} from "../lib/supabase";
+import {supabase,formatDate,errorMessage,toEnglishDigits} from "../lib/supabase";
 type MenuCoffee={id:string;name:string;image_path?:string|null};
 type Card={customer:{id:string;first_name:string;last_name:string;photo_path:string|null};plan:string;expires_at:string;already_redeemed_today:boolean;allowed_coffees:MenuCoffee[]};
-type HistoryRow={redemption_id:string;coffee_name:string;business_date:string;redeemed_at_tehran:string;operator_name:string};
 export default function OperatorDashboard(){
  const {profile,signOut}=useAuth();
- const [token,setToken]=useState(""),[phone,setPhone]=useState(""),[card,setCard]=useState<Card|null>(null),[photoUrl,setPhotoUrl]=useState<string|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),[historyError,setHistoryError]=useState(""),[coffeeId,setCoffeeId]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
+ const [token,setToken]=useState(""),[card,setCard]=useState<Card|null>(null),[photoUrl,setPhotoUrl]=useState<string|null>(null),[coffeeId,setCoffeeId]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const [showAdd,setShowAdd]=useState(false),[newCustomer,setNewCustomer]=useState({phone:"",first:"",last:"",password:""}),[newPhoto,setNewPhoto]=useState<File|null>(null),[addBusy,setAddBusy]=useState(false);
- const loadHistory=useCallback(async(p:string)=>{setHistoryError("");if(!p){setHistory([]);return;}const {data,error}=await supabase.rpc("staff_customer_history",{p_phone:p,p_limit:20});if(error){setHistory([]);setHistoryError("خطای تاریخچه: "+error.message);return;}setHistory((data??[]) as HistoryRow[]);},[]);
- async function showPhoto(path:string|null){setPhotoUrl(null);if(!path)return;const {data}=await supabase.storage.from("customer-photos").createSignedUrl(path,600);if(data?.signedUrl)setPhotoUrl(data.signedUrl);}
- async function afterLookup(data:Card,p:string){
+  async function showPhoto(path:string|null){setPhotoUrl(null);if(!path)return;const {data}=await supabase.storage.from("customer-photos").createSignedUrl(path,600);if(data?.signedUrl)setPhotoUrl(data.signedUrl);}
+ async function afterLookup(data:Card){
   const ids=data.allowed_coffees?.map(x=>x.id)??[];
   const {data:menu}=ids.length?await supabase.from("coffee_menu").select("id,name,image_path").in("id",ids):{data:[]};
   const enriched={...data,allowed_coffees:(data.allowed_coffees??[]).map(x=>({...x,...(menu??[]).find(m=>m.id===x.id)}))};
   setCard(enriched);setCoffeeId(enriched.allowed_coffees?.[0]?.id??"");
-  await showPhoto(data.customer.photo_path);await loadHistory(p);
+  await showPhoto(data.customer.photo_path);
 }
- async function findByToken(e:FormEvent){e.preventDefault();const t=token.trim();if(!t)return;setBusy(true);setError("");setMessage("");setCard(null);setHistory([]);setHistoryError("");const {data,error}=await supabase.rpc("lookup_qr",{p_token:t});if(error){setError(errorMessage(error,"کد QR معتبر نیست."));setBusy(false);return;}await afterLookup(data as Card,"");setBusy(false);}
- async function findByPhone(e:FormEvent){e.preventDefault();const p=normalizePhone(phone);if(!p)return;setBusy(true);setError("");setMessage("");setCard(null);setHistory([]);setHistoryError("");const {data,error}=await supabase.rpc("lookup_customer",{p_phone:p});if(error){setError(errorMessage(error,"مشتری پیدا نشد."));setBusy(false);return;}await afterLookup(data as Card,p);setBusy(false);}
- async function redeem(){if(!card||!coffeeId)return;setBusy(true);setError("");setMessage("");const viaToken=token.trim().length>0&&phone.trim().length===0;const {data,error}=viaToken?await supabase.rpc("redeem_coffee",{p_token:token.trim(),p_coffee_id:coffeeId}):await supabase.rpc("redeem_for_customer",{p_customer_id:card.customer.id,p_coffee_id:coffeeId});if(error){setError(errorMessage(error,"ثبت مصرف انجام نشد."));setBusy(false);return;}setMessage(`قهوه «${(data as {coffee?:string})?.coffee??""}» برای ${card.customer.first_name} ${card.customer.last_name} ثبت شد.`);setCard({...card,already_redeemed_today:true});const p=phone.trim()?normalizePhone(phone):"";if(p)await loadHistory(p);setBusy(false);}
+ async function findByToken(e:FormEvent){e.preventDefault();const t=toEnglishDigits(token.trim());if(!/^[0-9]{4}$/.test(t)){setError("کد باید دقیقاً چهار رقم باشد.");return;}setBusy(true);setError("");setMessage("");setCard(null);const {data,error}=await supabase.rpc("lookup_qr",{p_token:t});if(error){setError(errorMessage(error,"کد نامعتبر یا منقضی شده است."));setBusy(false);return;}setToken(t);await afterLookup(data as Card);setBusy(false);}
+  async function redeem(){if(!card||!coffeeId||!token.trim())return;setBusy(true);setError("");setMessage("");const {data,error}=await supabase.rpc("redeem_coffee",{p_token:toEnglishDigits(token.trim()),p_coffee_id:coffeeId});if(error){setError(errorMessage(error,"ثبت مصرف انجام نشد."));setBusy(false);return;}setMessage(`قهوه «${(data as {coffee?:string})?.coffee??""}» برای ${card.customer.first_name} ${card.customer.last_name} ثبت شد.`);setCard({...card,already_redeemed_today:true});setToken("");setBusy(false);}
  async function addCustomer(e:FormEvent){e.preventDefault();setAddBusy(true);setError("");setMessage("");try{
  const p=normalizePhone(newCustomer.phone);
  if(!/^09[0-9]{9}$/.test(p))throw new Error("شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.");
@@ -31,7 +28,7 @@ export default function OperatorDashboard(){
  const {error}=await supabase.rpc("create_customer",{p_phone:p,p_first_name:newCustomer.first.trim(),p_last_name:newCustomer.last.trim(),p_password:newCustomer.password,p_photo_path:photoPath});
  if(error){if(photoPath)await supabase.storage.from("customer-photos").remove([photoPath]);throw error;}
  setMessage("مشتری با موفقیت ثبت شد. حالا می‌توانی با شماره‌اش جست‌وجو کنی و قهوه ثبت کنی.");
- setNewCustomer({phone:"",first:"",last:"",password:""});setNewPhoto(null);setShowAdd(false);setPhone(p);setToken("");
+ setNewCustomer({phone:"",first:"",last:"",password:""});setNewPhoto(null);setShowAdd(false);setToken("");
  }catch(caught){setError(errorMessage(caught,"ثبت مشتری انجام نشد."));}finally{setAddBusy(false);}}
  const name=profile?.kind==="staff"?profile.full_name:"اپراتور";
  return <main dir="rtl" className="min-h-screen bg-cream-50 text-brown-900">
@@ -49,10 +46,7 @@ export default function OperatorDashboard(){
      <label className="block text-sm font-bold sm:col-span-2">عکس مشتری (اختیاری، JPG/PNG/WebP، حداکثر ۱ مگابایت)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setNewPhoto(e.target.files?.[0]??null)} className="mt-2 block w-full text-sm"/></label>
      <div className="flex gap-2 sm:col-span-2"><button disabled={addBusy} className="flex-1 rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">{addBusy?"در حال ثبت…":"ثبت مشتری"}</button><button type="button" onClick={()=>{setShowAdd(false);setNewPhoto(null);}} className="rounded-xl border border-brown-200 px-4">انصراف</button></div>
     </form></section>}
-   <section className="grid gap-4 sm:grid-cols-2">
-    <form onSubmit={findByToken} className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-3 flex items-center gap-2 font-black"><QrCode size={18}/> کد QR مشتری</h2><p className="mb-3 text-xs text-brown-400">کدی که مشتری در گوشی‌اش نشان می‌دهد را اینجا بچسبان.</p><input value={token} onChange={e=>{setToken(e.target.value);setPhone("");}} dir="ltr" placeholder="کد دو دقیقه‌ای" className="w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-sm"/><button disabled={busy||!token.trim()} className="mt-3 w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">بررسی کد</button></form>
-    <form onSubmit={findByPhone} className="rounded-3xl border border-brown-100 bg-white p-5"><h2 className="mb-3 flex items-center gap-2 font-black"><Search size={18}/> شماره موبایل مشتری</h2><p className="mb-3 text-xs text-brown-400">وقتی مشتری QR ندارد، با شماره پیدا کن.</p><input value={phone} onChange={e=>{setPhone(e.target.value);setToken("");}} dir="ltr" inputMode="tel" placeholder="09xxxxxxxxx" className="w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-sm"/><button disabled={busy||!phone.trim()} className="mt-3 w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">جست‌وجو</button></form>
-   </section>
+   <section className="rounded-3xl border border-brown-100 bg-white p-5"><form onSubmit={findByToken}><h2 className="mb-3 flex items-center gap-2 font-black"><QrCode size={18}/> کد چهاررقمی مشتری</h2><p className="mb-3 text-xs text-brown-400">کدی را که مشتری ساخته وارد کن. کد فقط دو دقیقه اعتبار دارد.</p><input value={token} onChange={e=>setToken(toEnglishDigits(e.target.value).replace(/[^0-9]/g,"").slice(0,4))} dir="ltr" inputMode="numeric" maxLength={4} autoComplete="one-time-code" placeholder="مثلاً ۴۸۲۱" className="w-full rounded-xl border border-brown-200 bg-cream-50 p-3 text-center font-mono text-2xl tracking-[0.5em]"/><button disabled={busy||token.length!==4} className="mt-3 w-full rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">بررسی و نمایش مشتری</button></form></section>
    {card&&<section className="rounded-3xl border border-brown-100 bg-white p-6">
     <div className="flex flex-wrap items-center gap-4">
      {photoUrl&&<img src={photoUrl} alt="" className="h-16 w-16 rounded-full object-cover"/>}
@@ -62,7 +56,6 @@ export default function OperatorDashboard(){
     <div className="mt-5"><p className="mb-2 text-sm font-bold">منوی مجاز این اشتراک</p><div className="grid gap-2 sm:grid-cols-2">{card.allowed_coffees.map(c=><button type="button" key={c.id} onClick={()=>setCoffeeId(c.id)} disabled={card.already_redeemed_today} className={`flex items-center gap-3 rounded-xl border p-2 text-right ${coffeeId===c.id?"border-brown-600 bg-brown-50":"border-brown-100 bg-white"} disabled:opacity-50`}>{c.image_path?<img src={supabase.storage.from("coffee-menu").getPublicUrl(c.image_path).data.publicUrl} alt={c.name} className="h-16 w-16 rounded-lg object-cover"/>:<span className="grid h-16 w-16 place-items-center rounded-lg bg-cream-100"><Coffee/></span>}<span className="font-bold">{c.name}</span></button>)}</div></div>
     <button onClick={()=>void redeem()} disabled={busy||card.already_redeemed_today||!coffeeId} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brown-700 p-3 font-bold text-white disabled:opacity-50">{busy?"در حال ثبت…":<><CheckCircle2 size={18}/> ثبت دریافت قهوه</>}</button>
    </section>}
-   {card&&<section className="rounded-3xl border border-brown-100 bg-white p-6"><div className="mb-4 flex items-center justify-between"><h2 className="flex items-center gap-2 text-lg font-black"><History size={19}/> تاریخچه مصرف</h2><button onClick={()=>void loadHistory(phone.trim()?normalizePhone(phone):"")} className="rounded-lg border border-brown-200 p-2" aria-label="تازه‌سازی"><RefreshCw size={16}/></button></div>{historyError&&<p role="alert" className="mb-3 rounded-xl bg-error-500/10 p-3 text-sm text-error-500">{historyError}</p>}{history.length?history.map(h=><div key={h.redemption_id} className="flex flex-wrap justify-between gap-2 border-b border-brown-50 py-2 text-sm"><span className="font-bold">{h.coffee_name}</span><span className="text-brown-400">{h.redeemed_at_tehran} · {h.operator_name}</span></div>):<p className="text-sm text-brown-400">هنوز مصرفی ثبت نشده.</p>}</section>}
   </div>
  </main>;
   }
