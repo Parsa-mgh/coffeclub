@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Coffee, LogOut, Users, Wallet, CheckCircle2, Search, RefreshCw, Pencil } from "lucide-react";
+import { Coffee, LogOut, Users, Wallet, CheckCircle2, Search, RefreshCw, Pencil, TrendingUp, UserPlus, CalendarClock, Target, Sparkles, BarChart3, Flame } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase, formatMoney, formatDate, errorMessage, normalizePhone } from "../lib/supabase";
 type Customer = {
@@ -31,6 +31,25 @@ type MenuItem = {
 };
 type PlanMenu = { plan_id: string; coffee_id: string };
 type Operator = { id: string; full_name: string; role: string; is_active: boolean; created_at: string };
+type ManagerInsights = {
+  today: string;
+  revenue_30d_irr: number;
+  previous_revenue_30d_irr: number;
+  revenue_change_pct: number | null;
+  payments_30d: number;
+  average_payment_irr: number;
+  revenue_today_irr: number;
+  new_customers_30d: number;
+  active_subscriptions: number;
+  expiring_7d: number;
+  redemptions_30d: number;
+  customer_days_30d: number;
+  usage_rate: number | null;
+  repeat_customers_30d: number;
+  daily: { day_key: string; revenue_irr: number; payments: number }[];
+  top_coffees: { name: string; count: number }[];
+  operator_activity: { id: string; full_name: string; is_active: boolean; redemptions: number }[];
+};
 const faToEn = (s: string) =>
   s
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
@@ -38,6 +57,7 @@ const faToEn = (s: string) =>
     .replace(/[,٬\s]/g, "");
 export default function AdminDashboard() {
   const { profile, signOut } = useAuth();
+  const [insights, setInsights] = useState<ManagerInsights | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null),
     [customers, setCustomers] = useState<Customer[]>([]),
     [plans, setPlans] = useState<Plan[]>([]),
@@ -65,18 +85,21 @@ export default function AdminDashboard() {
     [editBusy, setEditBusy] = useState(false);
   const load = useCallback(async () => {
     setError("");
-    const [s, c, p, m, pm, staffRows] = await Promise.all([
+    const [s, c, p, m, pm, staffRows, insightResult] = await Promise.all([
       supabase.rpc("admin_summary"),
       supabase.rpc("admin_customers", { p_q: query.trim() }),
       supabase.from("subscription_plans").select("id,code,name,price_irr,duration_months,is_active").order("price_irr"),
       supabase.from("coffee_menu").select("id,name,description,image_path,is_available,display_order,price_irr").order("display_order"),
       supabase.from("plan_menu_items").select("plan_id,coffee_id"),
       supabase.from("staff").select("id,full_name,role,is_active,created_at").eq("role", "operator").order("created_at", { ascending: false }),
+      supabase.rpc("manager_dashboard_insights"),
     ]);
-    if (s.error || c.error || p.error || m.error || pm.error || staffRows.error) {
-      setError("بخشی از اطلاعات پنل دریافت نشد.");
+    if (s.error || c.error || p.error || m.error || pm.error || staffRows.error || insightResult.error) {
+      const firstError = s.error || c.error || p.error || m.error || pm.error || staffRows.error || insightResult.error;
+      setError(errorMessage(firstError, "بخشی از اطلاعات پنل دریافت نشد."));
       return;
     }
+    setInsights(insightResult.data as ManagerInsights);
     setSummary(s.data as Summary);
     setCustomers((c.data ?? []) as Customer[]);
     const availablePlans = (p.data ?? []) as Plan[];
@@ -406,6 +429,68 @@ export default function AdminDashboard() {
             </div>
           ))}
         </section>
+        {insights && <section className="space-y-4">
+          <div className="overflow-hidden rounded-3xl border border-brown-700 bg-gradient-to-l from-brown-800 via-brown-700 to-brown-600 p-5 text-white shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm text-cream-200"><TrendingUp size={17}/> عملکرد مالی ۳۰ روز اخیر</div>
+                <p className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{formatMoney(insights.revenue_30d_irr / 10)}</p>
+                <p className="mt-2 text-xs text-cream-200">درآمد ثبت‌شده از پرداخت‌های موفق · مقایسه با ۳۰ روز قبل</p>
+              </div>
+              <div className={`rounded-2xl border px-3 py-2 text-sm font-bold ${insights.revenue_change_pct === null ? "border-white/20 bg-white/10 text-white" : insights.revenue_change_pct >= 0 ? "border-emerald-200/30 bg-emerald-300/15 text-emerald-100" : "border-rose-200/30 bg-rose-300/15 text-rose-100"}`}>
+                {insights.revenue_change_pct === null ? "مبنای مقایسه کافی نیست" : `${insights.revenue_change_pct > 0 ? "+" : ""}${insights.revenue_change_pct.toLocaleString("fa-IR")}٪ نسبت به دوره قبل`}
+              </div>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4 sm:grid-cols-4">
+              <div><p className="text-xs text-cream-200">فروش امروز</p><b className="mt-1 block text-lg">{formatMoney(insights.revenue_today_irr / 10)}</b></div>
+              <div><p className="text-xs text-cream-200">تعداد پرداخت‌ها</p><b className="mt-1 block text-lg">{insights.payments_30d.toLocaleString("fa-IR")}</b></div>
+              <div><p className="text-xs text-cream-200">میانگین هر پرداخت</p><b className="mt-1 block text-lg">{formatMoney(insights.average_payment_irr / 10)}</b></div>
+              <div><p className="text-xs text-cream-200">مشتری جدید</p><b className="mt-1 block text-lg">{insights.new_customers_30d.toLocaleString("fa-IR")}</b></div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { label: "اشتراک فعال", value: insights.active_subscriptions, detail: "مشتری دارای اشتراک معتبر", icon: Users },
+              { label: "تحویل نوشیدنی", value: insights.redemptions_30d, detail: "در ۳۰ روز اخیر", icon: Coffee },
+              { label: "نرخ استفاده از سهمیه", value: insights.usage_rate === null ? "—" : `${(insights.usage_rate * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`, detail: "تحویل به ازای روزهای اشتراک", icon: Target },
+              { label: "در آستانه تمدید", value: insights.expiring_7d, detail: "انقضا در ۷ روز آینده", icon: CalendarClock },
+            ].map((item) => <div key={item.label} className="rounded-2xl border border-brown-100 bg-white p-4">
+              <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-brown-500">{item.label}</span><item.icon size={18} className="text-brown-400"/></div>
+              <p className="mt-3 text-2xl font-black text-brown-800">{typeof item.value === "number" ? item.value.toLocaleString("fa-IR") : item.value}</p>
+              <p className="mt-1 text-[11px] text-brown-400">{item.detail}</p>
+            </div>)}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+            <div className="rounded-3xl border border-brown-100 bg-white p-5">
+              <div className="flex items-center justify-between gap-2"><div><h2 className="font-black">روند فروش</h2><p className="mt-1 text-xs text-brown-400">تغییرات روزانه در ۳۰ روز گذشته</p></div><BarChart3 className="text-brown-400"/></div>
+              <div className="mt-5 flex h-36 items-end gap-1.5" aria-label="نمودار فروش روزانه">
+                {insights.daily.map((day) => {
+                  const maxRevenue = Math.max(1, ...insights.daily.map((item) => Number(item.revenue_irr)));
+                  const height = day.revenue_irr > 0 ? Math.max(5, day.revenue_irr / maxRevenue * 100) : 2;
+                  return <div key={day.day_key} className="group relative flex h-full min-w-0 flex-1 items-end" title={`${day.day_key}: ${formatMoney(day.revenue_irr / 10)}`}>
+                    <div className={`w-full rounded-t-md ${day.revenue_irr > 0 ? "bg-brown-600" : "bg-cream-100"}`} style={{ height: `${height}%` }}/>
+                  </div>;
+                })}
+              </div>
+              <div className="mt-2 flex justify-between text-[10px] text-brown-400"><span>{insights.daily[0]?.day_key ?? ""}</span><span>{insights.daily.at(-1)?.day_key ?? ""}</span></div>
+              <div className="mt-4 flex items-center gap-2 rounded-xl bg-cream-50 p-3 text-xs text-brown-600"><Sparkles size={16} className="shrink-0"/><span>{insights.revenue_change_pct === null ? "با ثبت پرداخت‌های بیشتر، روند فروش دوره‌ای و مقایسه رشد دقیق‌تر می‌شود." : insights.revenue_change_pct > 0 ? "فروش نسبت به دوره قبل رشد کرده؛ حفظ کیفیت سرویس و پیگیری تمدیدها به تثبیت این روند کمک می‌کند." : insights.revenue_change_pct < 0 ? "فروش نسبت به دوره قبل کاهش داشته؛ تعداد مشتریان جدید و تمدیدها را بررسی کن تا علت افت مشخص شود." : "فروش نسبت به دوره قبل تقریباً ثابت مانده؛ فرصت رشد را در جذب مشتری و تمدیدها بررسی کن."}</span></div>
+            </div>
+            <div className="rounded-3xl border border-brown-100 bg-white p-5">
+              <h2 className="font-black">نوشیدنی‌های محبوب</h2><p className="mt-1 text-xs text-brown-400">بیشترین تحویل در ۳۰ روز اخیر</p>
+              <div className="mt-4 space-y-4">{insights.top_coffees.map((coffee,index) => {
+                const maxCount = Math.max(1,...insights.top_coffees.map((item) => item.count));
+                return <div key={coffee.name}><div className="mb-1 flex justify-between gap-2 text-sm"><span className="font-semibold">{index === 0 ? "★ " : ""}{coffee.name}</span><b>{coffee.count.toLocaleString("fa-IR")}</b></div><div className="h-2 overflow-hidden rounded-full bg-cream-100"><div className="h-full rounded-full bg-brown-600" style={{width:`${coffee.count/maxCount*100}%`}}/></div></div>;
+              })}{insights.top_coffees.length === 0 && <p className="py-6 text-center text-sm text-brown-400">هنوز تحویلی در این بازه ثبت نشده است.</p>}</div>
+              <div className="mt-5 border-t border-brown-100 pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-black">مشتریان تمدیدی</h3><b className="text-lg">{insights.repeat_customers_30d.toLocaleString("fa-IR")}</b></div><p className="mt-1 text-[11px] text-brown-400">مشتریانی که در این دوره بیش از یک اشتراک خریده‌اند</p></div>
+            </div>
+          </div>
+          <div className="rounded-3xl border border-brown-100 bg-white p-5">
+            <div className="flex items-center justify-between gap-2"><div><h2 className="font-black">عملکرد اپراتورها</h2><p className="mt-1 text-xs text-brown-400">تعداد تحویل ثبت‌شده توسط هر اپراتور در ۳۰ روز اخیر</p></div><Flame className="text-brown-400"/></div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{insights.operator_activity.map((operator) => <div key={operator.id} className="flex items-center justify-between rounded-2xl bg-cream-50 p-3"><div><p className="font-bold">{operator.full_name}</p><p className="mt-1 text-[11px] text-brown-400">{operator.is_active ? "اپراتور فعال" : "غیرفعال"}</p></div><div className="text-left"><b className="text-xl">{operator.redemptions.toLocaleString("fa-IR")}</b><p className="text-[10px] text-brown-400">تحویل</p></div></div>)}
+              {insights.operator_activity.length === 0 && <p className="text-sm text-brown-400">اپراتوری برای نمایش وجود ندارد.</p>}</div>
+          </div>
+          {insights.expiring_7d > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4"><div className="flex items-center gap-2 text-amber-900"><CalendarClock size={19}/><div><b className="text-sm">فرصت تمدید پیش رو</b><p className="mt-1 text-xs">اشتراک {insights.expiring_7d.toLocaleString("fa-IR")} مشتری در ۷ روز آینده منقضی می‌شود.</p></div></div><span className="rounded-xl bg-white px-3 py-2 text-sm font-black text-amber-900">{insights.expiring_7d} مشتری</span></div>}
+        </section>}
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-3xl border border-brown-100 bg-white p-5">
             <h2 className="mb-4 text-lg font-black">ثبت مشتری جدید</h2>
