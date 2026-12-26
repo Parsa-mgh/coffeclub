@@ -472,7 +472,7 @@ export default function AdminDashboard() {
                   </div>;
                 })}
               </div>
-              <div className="mt-2 flex justify-between text-[10px] text-brown-400"><span>{insights.daily[0]?.day_key ?? ""}</span><span>{insights.daily.at(-1)?.day_key ?? ""}</span></div>
+              <div className="mt-2 flex justify-between text-[10px] text-brown-400"><span>{insights.daily[0]?.day_key ?? ""}</span><span>{insights.daily[insights.daily.length - 1]?.day_key ?? ""}</span></div>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-cream-50 p-3 text-xs text-brown-600"><Sparkles size={16} className="shrink-0"/><span>{insights.revenue_change_pct === null ? "با ثبت پرداخت‌های بیشتر، روند فروش دوره‌ای و مقایسه رشد دقیق‌تر می‌شود." : insights.revenue_change_pct > 0 ? "فروش نسبت به دوره قبل رشد کرده؛ حفظ کیفیت سرویس و پیگیری تمدیدها به تثبیت این روند کمک می‌کند." : insights.revenue_change_pct < 0 ? "فروش نسبت به دوره قبل کاهش داشته؛ تعداد مشتریان جدید و تمدیدها را بررسی کن تا علت افت مشخص شود." : "فروش نسبت به دوره قبل تقریباً ثابت مانده؛ فرصت رشد را در جذب مشتری و تمدیدها بررسی کن."}</span></div>
             </div>
             <div className="rounded-3xl border border-brown-100 bg-white p-5">
@@ -481,7 +481,7 @@ export default function AdminDashboard() {
                 const maxCount = Math.max(1,...insights.top_coffees.map((item) => item.count));
                 return <div key={coffee.name}><div className="mb-1 flex justify-between gap-2 text-sm"><span className="font-semibold">{index === 0 ? "★ " : ""}{coffee.name}</span><b>{coffee.count.toLocaleString("fa-IR")}</b></div><div className="h-2 overflow-hidden rounded-full bg-cream-100"><div className="h-full rounded-full bg-brown-600" style={{width:`${coffee.count/maxCount*100}%`}}/></div></div>;
               })}{insights.top_coffees.length === 0 && <p className="py-6 text-center text-sm text-brown-400">هنوز تحویلی در این بازه ثبت نشده است.</p>}</div>
-              <div className="mt-5 border-t border-brown-100 pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-black">مشتریان تمدیدی</h3><b className="text-lg">{insights.repeat_customers_30d.toLocaleString("fa-IR")}</b></div><p className="mt-1 text-[11px] text-brown-400">مشتریانی که در این دوره بیش از یک اشتراک خریده‌اند</p></div>
+              <div className="mt-5 border-t border-brown-100 pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-black">مشتریان با خرید تکراری</h3><b className="text-lg">{insights.repeat_customers_30d.toLocaleString("fa-IR")}</b></div><p className="mt-1 text-[11px] text-brown-400">مشتریانی که در این دوره بیش از یک بار اشتراک خریده‌اند</p></div>
             </div>
           </div>
           <div className="rounded-3xl border border-brown-100 bg-white p-5">
