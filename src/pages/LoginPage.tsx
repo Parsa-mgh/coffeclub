@@ -14,7 +14,6 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [cafes, setCafes] = useState<CafeOption[]>([]);
-  const [cafeId, setCafeId] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -38,8 +37,13 @@ export default function LoginPage() {
       const value = identity.trim();
       const phone = normalizePhone(value);
       const isCustomerPhone = /^09\d{9}$/.test(phone);
+      let loginCafes = cafes;
+      if (isCustomerPhone && loginCafes.length === 0) {
+        const { data } = await supabase.rpc("public_cafe_login_options");
+        loginCafes = (data ?? []) as CafeOption[];
+      }
       const emails = isCustomerPhone
-        ? [...(cafeId ? [phone + "+" + cafeId.replace(/-/g, "") + "@customers.coffeeclub.app"] : []), customerEmail(phone)]
+        ? [...loginCafes.map(cafe => phone + "+" + cafe.id.replace(/-/g, "") + "@customers.coffeeclub.app"), customerEmail(phone)]
         : [value.toLowerCase()];
       let signedInUser = null;
       for (const email of [...new Set(emails)]) {
@@ -93,12 +97,6 @@ export default function LoginPage() {
           <label className="block text-sm font-semibold">شماره موبایل یا ایمیل
             <input required autoComplete="username" value={identity} onChange={event => setIdentity(event.target.value)} dir="ltr" className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3 text-left outline-none focus:border-brown-500" placeholder="0912... یا staff@example.com" />
           </label>
-          {/^09\d{9}$/.test(normalizePhone(identity)) && cafes.length > 0 && <label className="block text-sm font-semibold">کافه
-            <select required value={cafeId} onChange={event => setCafeId(event.target.value)} className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3">
-              <option value="">انتخاب کافه</option>
-              {cafes.map(cafe => <option key={cafe.id} value={cafe.id}>{cafe.name}</option>)}
-            </select>
-          </label>}
           <label className="block text-sm font-semibold">رمز عبور
             <input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} dir="ltr" className="mt-2 w-full rounded-xl border border-brown-200 bg-cream-50 px-4 py-3 text-left outline-none focus:border-brown-500" />
           </label>
