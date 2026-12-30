@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Coffee, ShieldCheck, Clock3, QrCode, Sparkles, ArrowLeft, ArrowRight, Check, MapPin } from "lucide-react";
+import { Coffee, ArrowLeft, ArrowRight, Check, MapPin } from "lucide-react";
 import { supabase, formatMoney } from "../lib/supabase";
 
 type Cafe = { id: string; name: string; slug: string; address: string | null; description: string | null; image_path: string | null; display_order: number };
