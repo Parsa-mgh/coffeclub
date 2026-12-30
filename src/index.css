@@ -2,10 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
-html {
+html,
+body,
+#root,
+#root * {
   font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "kern" 1;
+}
+
+html {
+  text-rendering: optimizeLegibility;
 }
 
 body {
   @apply bg-cream-50 text-brown-800 antialiased;
+}
+
+/* Keep Persian currency labels and digits on the same reliable Persian font. */
+.currency,
+[data-currency] {
+  font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
+  white-space: nowrap;
 }
